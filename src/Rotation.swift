@@ -47,3 +47,25 @@ func occurs(start: Date, end: Date, on day: DateInterval) -> Bool {
 func usesLightMode(at date: Date, calendar: Calendar = .autoupdatingCurrent) -> Bool {
     (7..<17).contains(calendar.component(.hour, from: date))
 }
+
+/// Wall-clock changes do not affect this interval. Resume without replaying missed breaks.
+struct CameraSchedule {
+    let intervalSeconds: Int64
+    private var nextDue: Duration
+    private var cursor = 0
+
+    init(intervalSeconds: Int64 = 15 * 60) {
+        precondition(intervalSeconds > 0)
+        self.intervalSeconds = intervalSeconds
+        nextDue = .seconds(intervalSeconds)
+    }
+
+    mutating func take(at elapsed: Duration, count: Int) -> Int? {
+        guard count > 0, elapsed >= nextDue else { return nil }
+        let seconds = elapsed.components.seconds
+        nextDue = .seconds(seconds - seconds % intervalSeconds + intervalSeconds)
+        let index = cursor % count
+        cursor = (index + 1) % count
+        return index
+    }
+}

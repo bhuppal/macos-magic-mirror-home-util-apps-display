@@ -43,3 +43,14 @@ for (hour, minute, expected) in [
     assert(usesLightMode(at: localTime, calendar: calendar) == expected)
 }
 print("Rotation, month grid and appearance checks passed")
+
+var cameras = CameraSchedule()
+assert(cameras.take(at: .seconds(899), count: 3) == nil)
+assert(cameras.take(at: .seconds(900), count: 3) == 0)
+assert(cameras.take(at: .seconds(900), count: 3) == nil)
+assert(cameras.take(at: .seconds(1801), count: 3) == 1)
+assert(cameras.take(at: .seconds(3600), count: 3) == 2)
+assert(cameras.take(at: .seconds(3600), count: 3) == nil)
+assert(cameras.take(at: .seconds(4500), count: 0) == nil)
+assert(cameras.take(at: .seconds(4500), count: 3) == 0)
+print("Camera scheduling and wraparound checks passed")

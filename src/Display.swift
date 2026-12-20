@@ -20,28 +20,45 @@ struct Display: View {
     @AppStorage("randomThemes") private var randomThemes = true
     @AppStorage("photoTheme") private var theme = PhotoTheme.space
     @StateObject private var session = Session()
+    @AppStorage("publicCamerasEnabled") private var publicCamerasEnabled = false
+    @State private var cameraPreview: PublicCamera?
 
     var body: some View {
         Group {
             if session.running {
                 ZStack {
                     Color.black.ignoresSafeArea()
-                    if let image = library.image {
-                        PhotoFrame(
-                            image: image, theme: randomThemes ? session.background ?? .space : theme
-                        )
-                    } else {
-                        TimelineView(.everyMinute) { clock in
-                            MonthView(
-                                today: session.start, events: session.events, page: session.page
-                            )
-                            .environment(
-                                \.colorScheme, usesLightMode(at: clock.date) ? .light : .dark)
+                    if let camera = session.camera {
+                        PublicCameraView(camera: camera, closeTitle: "Skip Camera") { status in
+                            if session.camera?.id == camera.id, status == .unavailable {
+                                session.camera = nil
+                            }
+                        } close: {
+                            session.camera = nil
                         }
+                        .id(camera.id)
+                    } else {
+                        Group {
+                            if let image = library.image {
+                                PhotoFrame(
+                                    image: image,
+                                    theme: randomThemes ? session.background ?? .space : theme
+                                )
+                            } else {
+                                TimelineView(.everyMinute) { clock in
+                                    MonthView(
+                                        today: session.start, events: session.events, page: session.page
+                                    )
+                                    .environment(
+                                        \.colorScheme, usesLightMode(at: clock.date) ? .light : .dark)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                        .onTapGesture { stop() }
                     }
                 }
-                .contentShape(Rectangle())
-                .onTapGesture { stop() }
                 .onExitCommand { stop() }
                 .task { await cycle() }
             } else {
@@ -52,7 +69,14 @@ struct Display: View {
             NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)
         ) { _ in
             session.running = false
+            session.camera = nil
             library.clear()
+        }
+        .sheet(item: $cameraPreview) { camera in
+            PublicCameraView(camera: camera, closeTitle: "Done", onStatus: { _ in }) {
+                cameraPreview = nil
+            }
+            .frame(width: 680, height: 450)
         }
     }
 
@@ -241,6 +265,19 @@ struct Display: View {
                 }
                 .pickerStyle(.segmented)
             }
+            Divider()
+            Toggle("World Cameras", isOn: $publicCamerasEnabled)
+            Text("At the next slide change after every 15 minutes, show a public camera for up to 45 seconds. Video starts muted.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            if publicCamerasEnabled {
+                Text("YouTube may show ads or change what’s playing. These are public, unfiltered feeds.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ForEach(PublicCamera.all) { camera in
+                    Button("Preview: " + camera.place) { cameraPreview = camera }
+                }
+            }
             Text("Calendar: light from 7:00 AM to 5:00 PM, dark at other times.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -296,6 +333,7 @@ struct Display: View {
     }
 
     private func stop() {
+        session.camera = nil
         session.running = false
         library.clear()
         if let window = NSApp.keyWindow, window.styleMask.contains(.fullScreen) {
@@ -306,7 +344,14 @@ struct Display: View {
     @MainActor private func cycle() async {
         session.page = 0
         var rotation = Rotation()
+        var cameras = CameraSchedule()
+        let clock = ContinuousClock()
+        let startedAt = clock.now
         while !Task.isCancelled {
+            if publicCamerasEnabled, let next = cameras.take(at: startedAt.duration(to: clock.now), count: PublicCamera.all.count) {
+                await showCamera(PublicCamera.all[next])
+            }
+            guard !Task.isCancelled else { return }
             session.start = Date()
             session.events = library.events(at: session.start)
             library.clear()
@@ -320,6 +365,10 @@ struct Display: View {
                     session.page += 1
                 }
             }
+            if publicCamerasEnabled, let next = cameras.take(at: startedAt.duration(to: clock.now), count: PublicCamera.all.count) {
+                await showCamera(PublicCamera.all[next])
+            }
+            guard !Task.isCancelled else { return }
             let photos = library.photos()
             rotation.advance(count: photos?.count ?? 0)
             if let index = rotation.photoIndex, let photos {
@@ -335,10 +384,22 @@ struct Display: View {
         }
     }
 
+    @MainActor private func showCamera(_ camera: PublicCamera) async {
+        library.clear()
+        session.camera = camera
+        defer { session.camera = nil }
+
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(45))
+        while session.camera != nil && !Task.isCancelled && clock.now < deadline {
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+        }
+    }
 }
 
 final class Session: ObservableObject {
     @Published var background: PhotoTheme?
+    @Published var camera: PublicCamera?
     @Published var running = false
     @Published var busy = false
     @Published var events: [EKEvent] = []
