@@ -1,8 +1,8 @@
 # Calendar Photo Display for macOS
 
-A native SwiftUI app that turns a Mac into a family calendar and photo display. By default it alternates between a monthly calendar and a randomly selected photo every 60 seconds. The calendar uses light mode from 7 AM to 5 PM local time and dark mode at other times.
+A native SwiftUI app that turns a Mac into a family calendar and photo display. By default it alternates between a monthly calendar and the next item from a shuffled album every 60 seconds. Photos and videos share one shuffle. The calendar uses light mode from 7 AM to 5 PM local time and dark mode at other times.
 
-This source snapshot includes the refreshed main window: a dark sidebar, a calendar layout preview with no personal events, and a persistent Start Full Screen button. Full-screen rotation and the existing photo themes are unchanged.
+The main window puts your album, calendars, preview, and Start Full Screen in one place and follows your Mac’s appearance. The monthly calendar display retains its local-time light and dark schedule.
 
 ## Build and run
 
@@ -12,12 +12,12 @@ Requires macOS 14 or later and Xcode. This repository contains Swift source and 
 2. Remove the generated app entry point and default view if using a new project. Add all Swift files in `src/` to the app target. Do not add `tests/main.swift` to that target.
 3. Add these usage descriptions to the app target's **Info** settings:
    - `NSCalendarsFullAccessUsageDescription`: “Display events from the calendars you select.”
-   - `NSPhotoLibraryUsageDescription`: “Display pictures from the Photos album you select.”
+   - `NSPhotoLibraryUsageDescription`: “Display photos and videos from the Photos album you select.”
    If App Sandbox is enabled, configure the target to allow Calendar and Photos access.
-4. Run the app. On **Display**, select **Connect Calendars and Photos** and approve the permissions you want to use. Pick calendars under **Calendars** and an album containing pictures under **Albums**. Use **Settings** to change the interval and photo theme.
+4. Run the app and select **Connect Calendars and Photos**. Pick at least one calendar and an album with photos or videos. If no valid album selection is already saved, the app picks **MagicMirror** when it exists in Photos. You can change the album at any time in setup.
 5. Select **Start Full Screen**. Press Escape or click the display to return to the setup window.
 
-The app does not edit events or photos. PhotoKit may download originals stored in iCloud. Use a dedicated test calendar and album on any screen other people may see.
+The app does not edit events, photos, or videos. PhotoKit may download originals stored in iCloud. Use a dedicated test calendar and album on any screen other people may see.
 
 ## Test
 
@@ -58,3 +58,22 @@ by default and never uses your Mac's camera.
 Video starts muted. These are third-party, unfiltered feeds; video may include
 ads, switch to highlights, or go offline. The app does not upload your photos
 or events or store the streams. Preview them before enabling on a family screen.
+
+## Photos and videos
+
+Use an ordinary Photos album named `MagicMirror` or select another album in
+**Family album**. The app snapshots the selected album when you start full
+screen; stop and restart to include new additions from Photos. It alternates
+between calendar and media, visits every available photo and video once per
+shuffled round, then keeps looping. With multiple items, the last item in one
+round won't immediately repeat at the start of the next.
+
+Video plays automatically and starts muted unless you turn off **Mute album
+videos** in Settings. A clip finishes at its natural end or the configured
+maximum per-screen duration, whichever comes first. Items that fail to load
+are skipped for that round. No photos, clips, or calendar entries are uploaded
+by the app.
+
+To check the behavior, use a test album with two photos and a short video.
+Start the display and check all three items appear before any repeats, the
+calendar returns after the clip ends, and Escape stops playback.

@@ -1,16 +1,18 @@
 import AppKit
+import AVFoundation
 import EventKit
 import Photos
+import QuartzCore
 import SwiftUI
 
 @main
 struct DisplayApp: App {
     var body: some Scene {
-        Window("Calendar Photo Display", id: "display") {
+        Window("Magic Mirror", id: "display") {
             Display()
-                .frame(minWidth: 660, minHeight: 510)
+                .frame(minWidth: 760, minHeight: 505)
         }
-        .defaultSize(width: 900, height: 655)
+        .defaultSize(width: 940, height: 650)
     }
 }
 
@@ -19,6 +21,7 @@ struct Display: View {
     @AppStorage("seconds") private var seconds = 60
     @AppStorage("randomThemes") private var randomThemes = true
     @AppStorage("photoTheme") private var theme = PhotoTheme.space
+    @AppStorage("albumVideosMuted") private var albumVideosMuted = true
     @StateObject private var session = Session()
     @AppStorage("publicCamerasEnabled") private var publicCamerasEnabled = false
     @State private var cameraPreview: PublicCamera?
@@ -39,7 +42,10 @@ struct Display: View {
                         .id(camera.id)
                     } else {
                         Group {
-                            if let image = library.image {
+                            if let player = library.player, session.showingVideo {
+                                AlbumVideoSurface(player: player)
+                                    .accessibilityLabel("Album video")
+                            } else if let image = library.image {
                                 PhotoFrame(
                                     image: image,
                                     theme: randomThemes ? session.background ?? .space : theme
@@ -60,6 +66,10 @@ struct Display: View {
                     }
                 }
                 .onExitCommand { stop() }
+                .onDisappear {
+                    library.clear()
+                    session.showingVideo = false
+                }
                 .task { await cycle() }
             } else {
                 setup
@@ -70,8 +80,269 @@ struct Display: View {
         ) { _ in
             session.running = false
             session.camera = nil
+            session.showingVideo = false
             library.clear()
         }
+        .sheet(isPresented: $showingPreferences) { settingsSheet }
+    }
+
+    @State private var showingPreferences = false
+
+    private var setup: some View {
+        let hint = library.startHint
+        return VStack(spacing: 0) {
+            displayHeader(hint: hint)
+            Divider()
+            ScrollView {
+                HStack(alignment: .top, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        previewCard
+                        if !library.status.isEmpty {
+                            Label(library.status, systemImage: "info.circle")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    VStack(spacing: 14) {
+                        albumCard
+                        calendarsCard
+                    }
+                    .frame(width: 290)
+                }
+                .frame(maxWidth: 1080)
+                .padding(22)
+                .frame(maxWidth: .infinity)
+            }
+            Divider()
+            HStack(spacing: 10) {
+                Label("\(seconds) sec per photo", systemImage: "clock")
+                Spacer()
+                Text("Esc exits full screen")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
+            .accessibilityElement(children: .combine)
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    private func displayHeader(hint: String?) -> some View {
+        HStack(spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 13)
+                    .fill(LinearGradient(colors: [.indigo, .blue], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 48, height: 48)
+                Image(systemName: "sparkles").font(.title2.weight(.semibold)).foregroundStyle(.white)
+            }
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Magic Mirror")
+                    .font(.system(.largeTitle, design: .rounded).bold())
+                    .accessibilityAddTraits(.isHeader)
+                Text(hint ?? "Your family display is ready.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 14)
+            Button {
+                showingPreferences = true
+            } label: {
+                Label("Settings", systemImage: "gearshape")
+            }
+            .controlSize(.large)
+
+            Button(action: start) {
+                Label("Start Full Screen", systemImage: "play.fill")
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(session.busy || hint != nil)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 18)
+    }
+
+    private var previewCard: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack {
+                Label("Monthly calendar", systemImage: "calendar")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Text("LAYOUT PREVIEW")
+                    .font(.caption2.weight(.semibold))
+                    .tracking(0.8)
+                    .foregroundStyle(.secondary)
+            }
+            TimelineView(.everyMinute) { clock in
+                MonthView(today: clock.date, events: [], page: 0)
+                    .environment(\.colorScheme, usesLightMode(at: clock.date) ? .light : .dark)
+            }
+            .frame(height: 280)
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay {
+                RoundedRectangle(cornerRadius: 10).strokeBorder(Color.secondary.opacity(0.2))
+                    .allowsHitTesting(false)
+            }
+            Text("Your events and album media appear only when you start the display.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .background(cardSurface)
+    }
+
+    private var albumCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Family album", systemImage: "photo.stack")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            if library.albums.isEmpty {
+                Text("Connect Apple Photos to use the MagicMirror album or choose another.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                Picker("Apple Photos album", selection: $library.album) {
+                    Text("Choose an album").tag("")
+                    ForEach(library.albums, id: \.localIdentifier) { album in
+                        Text(album.localizedTitle ?? "Untitled").tag(album.localIdentifier)
+                    }
+                }
+                .labelsHidden()
+                .help("Choose the album for the slideshow.")
+                if let suggested = library.magicMirrorAlbumID, library.album != suggested {
+                    Button("Use MagicMirror") { library.album = suggested }
+                        .controlSize(.small)
+                }
+                if library.magicMirrorAlbumID == nil {
+                    Text("No MagicMirror album found. Choose an existing album or create one in Photos, then reload.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Button(session.busy ? "Connecting…" : (library.albums.isEmpty ? "Connect Calendars and Photos" : "Reload Sources")) {
+                session.busy = true
+                Task {
+                    await library.connect()
+                    session.busy = false
+                }
+            }
+            .disabled(session.busy)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(cardSurface)
+    }
+
+    private var calendarsCard: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            Label("Calendars", systemImage: "calendar")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            if library.calendars.isEmpty {
+                Text("Connect to choose which calendars appear on the display.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(library.calendars, id: \.calendarIdentifier) { item in
+                    let id = item.calendarIdentifier
+                    Toggle(isOn: Binding(
+                        get: { library.selected.contains(id) },
+                        set: { enabled in
+                            if enabled {
+                                library.selected.insert(id)
+                            } else {
+                                library.selected.remove(id)
+                            }
+                        }
+                    )) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Circle().fill(Color(cgColor: item.cgColor))
+                                .frame(width: 7, height: 7)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.title)
+                                Text(item.source.title).font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+            Text("Magic Mirror reads events. It doesn’t edit them.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(cardSurface)
+    }
+
+    private var cardSurface: some View {
+        RoundedRectangle(cornerRadius: 15)
+            .fill(Color(nsColor: .controlBackgroundColor))
+            .overlay {
+                RoundedRectangle(cornerRadius: 15).strokeBorder(Color.secondary.opacity(0.18))
+            }
+    }
+
+    private var settingsSheet: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Display Settings").font(.title2.bold())
+                Spacer()
+                Button("Done") { showingPreferences = false }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(20)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    GroupBox("Photos and videos") {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Stepper("Seconds per photo or maximum video length: \(seconds)",
+                                    value: $seconds, in: 5...3600, step: 5)
+                            Toggle("Mute album videos", isOn: $albumVideosMuted)
+                            Toggle("Random theme for each photo", isOn: $randomThemes)
+                            if !randomThemes {
+                                Picker("Photo background", selection: $theme) {
+                                    ForEach(PhotoTheme.allCases, id: \.self) { option in
+                                        Text(option.rawValue).tag(option)
+                                    }
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                    }
+                    GroupBox("World Cameras") {
+                        VStack(alignment: .leading, spacing: 9) {
+                            Toggle("Show public cameras", isOn: $publicCamerasEnabled)
+                            Text("Up to 45 seconds after each 15-minute mark. Public video starts muted and may show ads.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                            if publicCamerasEnabled {
+                                ForEach(PublicCamera.all) { camera in
+                                    Button("Preview: " + camera.place) { cameraPreview = camera }
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                    }
+                    Text("Calendar appearance: light from 7:00 AM to 5:00 PM, dark at other times.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(20)
+            }
+        }
+        .frame(width: 570, height: 495)
         .sheet(item: $cameraPreview) { camera in
             PublicCameraView(camera: camera, closeTitle: "Done", onStatus: { _ in }) {
                 cameraPreview = nil
@@ -80,261 +351,24 @@ struct Display: View {
         }
     }
 
-    private enum Section: String, CaseIterable, Identifiable {
-        case display = "Display"
-        case calendars = "Calendars"
-        case albums = "Albums"
-        case settings = "Settings"
-
-        var id: Self { self }
-
-        var icon: String {
-            switch self {
-            case .display: "play.rectangle"
-            case .calendars: "calendar"
-            case .albums: "photo.on.rectangle"
-            case .settings: "slider.horizontal.3"
-            }
+    private func start() {
+        if let reason = library.startHint {
+            library.status = reason
+            return
         }
-
-        var subtitle: String {
-            switch self {
-            case .display: "Preview the calendar and get your display ready."
-            case .calendars: "Choose which calendars appear on the month view."
-            case .albums: "Choose a dedicated album from Apple Photos."
-            case .settings: "Set the time per screen and the photo background."
-            }
+        UserDefaults.standard.set(Array(library.selected), forKey: "calendars")
+        UserDefaults.standard.set(library.album, forKey: "album")
+        library.status = ""
+        session.running = true
+        if let window = NSApp.keyWindow, !window.styleMask.contains(.fullScreen) {
+            window.toggleFullScreen(nil)
         }
-    }
-
-    @State private var section: Section = .display
-    private let accent = Color(red: 0.40, green: 0.90, blue: 0.67)
-    private let panel = Color(red: 0.10, green: 0.11, blue: 0.13)
-
-    private var setup: some View {
-        let hint = library.startHint
-        return VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                sidebar
-                Divider()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        pageHeader
-                        switch section {
-                        case .display: preview
-                        case .calendars: calendarSettings
-                        case .albums: albumSettings
-                        case .settings: playbackSettings
-                        }
-                        if !library.status.isEmpty {
-                            Label(library.status, systemImage: "info.circle")
-                                .font(.callout)
-                                .foregroundStyle(.orange)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .frame(maxWidth: 920, alignment: .leading)
-                    .padding(24)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .background(panel)
-            }
-            Divider()
-            playbackBar(hint: hint)
-        }
-        .background(Color(red: 0.07, green: 0.08, blue: 0.10))
-        .environment(\.colorScheme, .dark)
-    }
-
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Label("Calendar Photo\nDisplay", systemImage: "rectangle.stack.fill")
-                .font(.headline)
-                .foregroundStyle(accent)
-                .padding(.bottom, 18)
-                .accessibilityAddTraits(.isHeader)
-            ForEach(Section.allCases) { item in
-                Button {
-                    section = item
-                } label: {
-                    Label(item.rawValue, systemImage: item.icon)
-                        .font(.system(size: 14, weight: section == item ? .semibold : .medium))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 10)
-                        .foregroundStyle(section == item ? accent : Color.primary)
-                        .background(
-                            section == item ? accent.opacity(0.14) : .clear,
-                            in: RoundedRectangle(cornerRadius: 8)
-                        )
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(section == item ? [.isSelected] : [])
-            }
-            Spacer(minLength: 8)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 24)
-        .frame(width: 163)
-    }
-
-    private var pageHeader: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(section.rawValue)
-                .font(.system(size: 34, weight: .bold))
-                .accessibilityAddTraits(.isHeader)
-            Text(section.subtitle).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .background(
-            LinearGradient(
-                colors: [accent.opacity(0.23), accent.opacity(0.04)],
-                startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 14)
-        )
-    }
-
-    private var preview: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Calendar preview", systemImage: "eye")
-                .font(.headline)
-            Text("Month layout only. Personal events and photos aren’t shown in setup.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            TimelineView(.everyMinute) { clock in
-                MonthView(today: clock.date, events: [], page: 0)
-                    .environment(\.colorScheme, usesLightMode(at: clock.date) ? .light : .dark)
-            }
-            .frame(height: 270)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            connectButton
-        }
-    }
-
-    private var calendarSettings: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            if library.calendars.isEmpty {
-                Text("Connect to load your available calendars.").foregroundStyle(.secondary)
-            }
-            ForEach(library.calendars, id: \.calendarIdentifier) { item in
-                let id = item.calendarIdentifier
-                Toggle(
-                    item.title + " · " + item.source.title,
-                    isOn: Binding(
-                        get: { library.selected.contains(id) },
-                        set: { enabled in
-                            if enabled {
-                                library.selected.insert(id)
-                            } else {
-                                library.selected.remove(id)
-                            }
-                        })
-                )
-            }
-            connectButton
-            Text("Calendar Full Access lets this app read events. It never edits them.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var albumSettings: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            Picker("Photos album", selection: $library.album) {
-                Text("Choose a dedicated album").tag("")
-                ForEach(library.albums, id: \.localIdentifier) { album in
-                    Text(album.localizedTitle ?? "Untitled").tag(album.localIdentifier)
-                }
-            }
-            .disabled(library.albums.isEmpty)
-            connectButton
-        }
-    }
-
-    private var playbackSettings: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Stepper("Seconds per screen: \(seconds)", value: $seconds, in: 5...3600, step: 5)
-            Toggle("Random theme for each photo", isOn: $randomThemes)
-            if !randomThemes {
-                Picker("Photo background", selection: $theme) {
-                    ForEach(PhotoTheme.allCases, id: \.self) { option in
-                        Text(option.rawValue).tag(option)
-                    }
-                }
-                .pickerStyle(.segmented)
-            }
-            Divider()
-            Toggle("World Cameras", isOn: $publicCamerasEnabled)
-            Text("At the next slide change after every 15 minutes, show a public camera for up to 45 seconds. Video starts muted.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            if publicCamerasEnabled {
-                Text("YouTube may show ads or change what’s playing. These are public, unfiltered feeds.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                ForEach(PublicCamera.all) { camera in
-                    Button("Preview: " + camera.place) { cameraPreview = camera }
-                }
-            }
-            Text("Calendar: light from 7:00 AM to 5:00 PM, dark at other times.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var connectButton: some View {
-        Button(session.busy ? "Connecting…" : "Connect Calendars and Photos") {
-            session.busy = true
-            Task {
-                await library.connect()
-                session.busy = false
-            }
-        }
-        .disabled(session.busy)
-    }
-
-    private func playbackBar(hint: String?) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "rectangle.on.rectangle")
-                .font(.title3)
-                .foregroundStyle(accent)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Calendar + Photos").font(.headline)
-                Text(hint ?? "\(seconds) sec per screen · Click or press Esc to exit")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 12)
-            Button {
-                if let reason = library.startHint {
-                    library.status = reason
-                    return
-                }
-                UserDefaults.standard.set(Array(library.selected), forKey: "calendars")
-                UserDefaults.standard.set(library.album, forKey: "album")
-                library.status = ""
-                session.running = true
-                if let window = NSApp.keyWindow, !window.styleMask.contains(.fullScreen) {
-                    window.toggleFullScreen(nil)
-                }
-            } label: {
-                Label("Start Full Screen", systemImage: "play.fill")
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(accent)
-            .foregroundStyle(Color.black)
-            .disabled(session.busy || hint != nil)
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
     }
 
     private func stop() {
         session.camera = nil
         session.running = false
+        session.showingVideo = false
         library.clear()
         if let window = NSApp.keyWindow, window.styleMask.contains(.fullScreen) {
             window.toggleFullScreen(nil)
@@ -344,43 +378,80 @@ struct Display: View {
     @MainActor private func cycle() async {
         session.page = 0
         var rotation = Rotation()
+        // Keep one album snapshot for a fair shuffle even if Photos is edited mid-session.
+        let assets = library.mediaAssets()
         var cameras = CameraSchedule()
         let clock = ContinuousClock()
         let startedAt = clock.now
-        while !Task.isCancelled {
+        while !Task.isCancelled && session.running {
             if publicCamerasEnabled, let next = cameras.take(at: startedAt.duration(to: clock.now), count: PublicCamera.all.count) {
                 await showCamera(PublicCamera.all[next])
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, session.running else { return }
             session.start = Date()
             session.events = library.events(at: session.start)
             library.clear()
-            for tick in 1...seconds {
+            let displaySeconds = max(1, seconds)
+            for tick in 1...displaySeconds {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard !Task.isCancelled, session.running else { return }
                 if !Calendar.current.isDateInToday(session.start) {
                     session.start = Date()
                     session.events = library.events(at: session.start)
                     session.page = 0
-                } else if tick % min(8, seconds / 2) == 0 && tick < seconds {
+                } else if tick % max(1, min(8, displaySeconds / 2)) == 0 && tick < displaySeconds {
                     session.page += 1
                 }
             }
             if publicCamerasEnabled, let next = cameras.take(at: startedAt.duration(to: clock.now), count: PublicCamera.all.count) {
                 await showCamera(PublicCamera.all[next])
             }
-            guard !Task.isCancelled else { return }
-            let photos = library.photos()
-            rotation.advance(count: photos?.count ?? 0)
-            if let index = rotation.photoIndex, let photos {
-                if randomThemes {
+            guard !Task.isCancelled, session.running else { return }
+            rotation.advance(count: assets?.count ?? 0)
+            if let index = rotation.photoIndex, let assets {
+                let asset = assets.object(at: index)
+                if asset.mediaType == .image, randomThemes {
                     session.background = PhotoTheme.allCases.filter {
                         $0 != .plain && $0 != session.background
                     }.randomElement()
                 }
-                library.load(photos.object(at: index))
-                do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
-                rotation.advance(count: photos.count)
+                await showMedia(asset, seconds: displaySeconds)
+                rotation.advance(count: assets.count)
             }
+        }
+    }
+
+    @MainActor private func showMedia(_ asset: PHAsset, seconds: Int) async {
+        let token = library.load(asset, muted: albumVideosMuted)
+        defer {
+            if library.isCurrentMedia(token) {
+                library.clearMedia(token)
+                session.showingVideo = false
+            }
+        }
+        let clock = ContinuousClock()
+        let loadDeadline = clock.now.advanced(by: .seconds(8))
+        while !Task.isCancelled, session.running, library.isCurrentMedia(token), clock.now < loadDeadline {
+            if let player = library.player {
+                guard let item = player.currentItem, item.status != .failed, !library.videoEnded else { return }
+                if item.status == .readyToPlay {
+                    session.showingVideo = true
+                    player.play()
+                    let playbackDeadline = clock.now.advanced(by: .seconds(seconds))
+                    while !Task.isCancelled, session.running, library.isCurrentMedia(token),
+                          !library.videoEnded, item.status != .failed, clock.now < playbackDeadline {
+                        do { try await clock.sleep(until: min(playbackDeadline, clock.now.advanced(by: .milliseconds(100)))) }
+                        catch { return }
+                    }
+                    return
+                }
+            } else if library.mediaLoadFinished {
+                guard library.image != nil else { return }
+                try? await Task.sleep(for: .seconds(seconds))
+                return
+            }
+            do { try await clock.sleep(until: min(loadDeadline, clock.now.advanced(by: .milliseconds(100)))) }
+            catch { return }
         }
     }
 
@@ -400,10 +471,38 @@ struct Display: View {
 final class Session: ObservableObject {
     @Published var background: PhotoTheme?
     @Published var camera: PublicCamera?
+    @Published var showingVideo = false
     @Published var running = false
     @Published var busy = false
     @Published var events: [EKEvent] = []
     @Published var start = Date()
     @Published var page = 0
 
+}
+
+
+// No transport controls and no interception of the slideshow's click-to-exit gesture.
+private struct AlbumVideoSurface: NSViewRepresentable {
+    let player: AVPlayer
+
+    func makeNSView(context: Context) -> VideoView {
+        let view = VideoView()
+        view.wantsLayer = true
+        (view.layer as? AVPlayerLayer)?.videoGravity = .resizeAspect
+        (view.layer as? AVPlayerLayer)?.player = player
+        return view
+    }
+
+    func updateNSView(_ view: VideoView, context: Context) {
+        (view.layer as? AVPlayerLayer)?.player = player
+    }
+
+    static func dismantleNSView(_ view: VideoView, coordinator: ()) {
+        (view.layer as? AVPlayerLayer)?.player = nil
+    }
+
+    final class VideoView: NSView {
+        override func makeBackingLayer() -> CALayer { AVPlayerLayer() }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
 }

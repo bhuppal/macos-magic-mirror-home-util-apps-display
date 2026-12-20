@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import EventKit
 import Photos
 
@@ -11,16 +12,28 @@ final class Library: ObservableObject {
     @Published var album = UserDefaults.standard.string(forKey: "album") ?? ""
     @Published var status = ""
     @Published var image: NSImage?
+    @Published private(set) var player: AVPlayer?
+    private(set) var mediaLoadFinished = false
+    private(set) var videoEnded = false
     private var request: PHImageRequestID?
+    private var videoObservers: [NSObjectProtocol] = []
     private var generation = 0
+
+    private var albumCandidates: [(id: String, title: String?)] {
+        albums.map { (id: $0.localIdentifier, title: $0.localizedTitle) }
+    }
+
+    var magicMirrorAlbumID: String? {
+        chooseAlbumID(savedID: "", albums: albumCandidates)
+    }
 
     var startHint: String? {
         guard calendars.contains(where: { selected.contains($0.calendarIdentifier) }) else {
             return "Select at least one calendar."
         }
         guard !album.isEmpty else { return "Choose a Photos album." }
-        guard let images = photos(), images.count > 0 else {
-            return "Choose an album containing at least one accessible photo."
+        guard let media = mediaAssets(), media.count > 0 else {
+            return "Choose an album containing at least one accessible photo or video."
         }
         return nil
     }
@@ -46,17 +59,20 @@ final class Library: ObservableObject {
             )
             .enumerateObjects { item, _, _ in results.append(item) }
             albums = results.sorted { ($0.localizedTitle ?? "") < ($1.localizedTitle ?? "") }
-            if !albums.contains(where: { $0.localIdentifier == album }) { album = "" }
+            album = chooseAlbumID(savedID: album, albums: albumCandidates) ?? ""
             status = albums.isEmpty ? "Create a regular album in Photos, then reconnect." : ""
         } catch {
             status = error.localizedDescription
         }
     }
 
-    func photos() -> PHFetchResult<PHAsset>? {
+    func mediaAssets() -> PHFetchResult<PHAsset>? {
         guard let source = albums.first(where: { $0.localIdentifier == album }) else { return nil }
         let options = PHFetchOptions()
-        options.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
+        options.predicate = NSPredicate(
+            format: "mediaType == %d OR mediaType == %d",
+            PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue
+        )
         return PHAsset.fetchAssets(in: source, options: options)
     }
 
@@ -73,21 +89,78 @@ final class Library: ObservableObject {
         generation += 1
         if let request { PHImageManager.default().cancelImageRequest(request) }
         request = nil
+        for observer in videoObservers { NotificationCenter.default.removeObserver(observer) }
+        videoObservers.removeAll()
+        player?.pause()
+        player?.replaceCurrentItem(with: nil)
+        player = nil
         image = nil
+        mediaLoadFinished = false
+        videoEnded = false
     }
 
-    func load(_ asset: PHAsset) {
+    func isCurrentMedia(_ token: Int) -> Bool {
+        generation == token
+    }
+
+    func clearMedia(_ token: Int) {
+        if isCurrentMedia(token) { clear() }
+    }
+
+    @discardableResult
+    func load(_ asset: PHAsset, muted: Bool) -> Int {
         clear()
         let token = generation
-        let options = PHImageRequestOptions()
-        options.isNetworkAccessAllowed = true
-        request = PHImageManager.default().requestImage(
-            for: asset, targetSize: CGSize(width: 3840, height: 2160),
-            contentMode: .aspectFit, options: options
-        ) { result, _ in
-            DispatchQueue.main.async {
-                if token == self.generation { self.image = result }
+        if asset.mediaType == .video {
+            let options = PHVideoRequestOptions()
+            options.isNetworkAccessAllowed = true
+            options.deliveryMode = .automatic
+            request = PHImageManager.default().requestAVAsset(forVideo: asset, options: options) {
+                [weak self] result, _, _ in
+                DispatchQueue.main.async {
+                    guard let self, self.isCurrentMedia(token) else { return }
+                    self.request = nil
+                    if let result { self.prepareVideo(result, token: token, muted: muted) }
+                    self.mediaLoadFinished = true
+                }
+            }
+        } else {
+            let options = PHImageRequestOptions()
+            options.isNetworkAccessAllowed = true
+            options.deliveryMode = .highQualityFormat
+            request = PHImageManager.default().requestImage(
+                for: asset, targetSize: CGSize(width: 3840, height: 2160),
+                contentMode: .aspectFit, options: options
+            ) { [weak self] result, info in
+                let degraded = (info?[PHImageResultIsDegradedKey] as? Bool) == true
+                guard !degraded else { return }
+                DispatchQueue.main.async {
+                    guard let self, self.isCurrentMedia(token) else { return }
+                    self.request = nil
+                    self.image = result
+                    self.mediaLoadFinished = true
+                }
             }
         }
+        return token
+    }
+
+    private func prepareVideo(_ asset: AVAsset, token: Int, muted: Bool) {
+        let item = AVPlayerItem(asset: asset)
+        let video = AVPlayer(playerItem: item)
+        video.isMuted = muted
+        video.actionAtItemEnd = .pause
+        for name in [AVPlayerItem.didPlayToEndTimeNotification, AVPlayerItem.failedToPlayToEndTimeNotification] {
+            let observer = NotificationCenter.default.addObserver(
+                forName: name, object: item, queue: .main
+            ) { [weak self] _ in
+                DispatchQueue.main.async {
+                    guard let self, self.isCurrentMedia(token) else { return }
+                    self.videoEnded = true
+                }
+            }
+            videoObservers.append(observer)
+        }
+        player = video
     }
 }

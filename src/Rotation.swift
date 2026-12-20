@@ -69,3 +69,14 @@ struct CameraSchedule {
         return index
     }
 }
+
+func chooseAlbumID(
+    savedID: String,
+    albums: [(id: String, title: String?)]
+) -> String? {
+    if albums.contains(where: { $0.id == savedID }) { return savedID }
+    return albums.first {
+        $0.title?.trimmingCharacters(in: .whitespacesAndNewlines)
+            .caseInsensitiveCompare("MagicMirror") == .orderedSame
+    }?.id
+}

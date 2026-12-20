@@ -54,3 +54,14 @@ assert(cameras.take(at: .seconds(3600), count: 3) == nil)
 assert(cameras.take(at: .seconds(4500), count: 0) == nil)
 assert(cameras.take(at: .seconds(4500), count: 3) == 0)
 print("Camera scheduling and wraparound checks passed")
+
+let familyAlbums: [(id: String, title: String?)] = [
+    ("trips", "Trips"), ("mirror", " MagicMirror "), ("unnamed", nil)
+]
+assert(chooseAlbumID(savedID: "", albums: familyAlbums) == "mirror")
+assert(chooseAlbumID(savedID: "trips", albums: familyAlbums) == "trips")
+assert(chooseAlbumID(savedID: "removed", albums: familyAlbums) == "mirror")
+assert(chooseAlbumID(savedID: "", albums: [("upper", "MAGICMIRROR")]) == "upper")
+assert(chooseAlbumID(savedID: "", albums: [("other", "MagicMirror Backup")]) == nil)
+assert(chooseAlbumID(savedID: "", albums: []) == nil)
+print("Default album and saved-choice checks passed")
