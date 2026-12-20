@@ -1,0 +1,45 @@
+import Foundation
+
+var rotation = Rotation()
+assert(rotation.photoIndex == nil)
+var previous: Int?
+for count in [5, 5, 5, 2, 2, 1, 1, 7] {
+    var seen = Set<Int>()
+    for _ in 0..<count {
+        rotation.advance(count: count)
+        let index = rotation.photoIndex!
+        assert(count == 1 || index != previous)
+        previous = index
+        seen.insert(index)
+        rotation.advance(count: count)
+        assert(rotation.photoIndex == nil)
+    }
+    assert(seen == Set(0..<count))
+}
+rotation.advance(count: 0)
+assert(rotation.photoIndex == nil)
+var calendar = Calendar(identifier: .gregorian)
+calendar.timeZone = TimeZone(identifier: "America/New_York")!
+let date = calendar.date(from: DateComponents(year: 2026, month: 3, day: 8, hour: 12))!
+let day = dayBounds(date, calendar: calendar)
+assert(day.duration == 23 * 3600)
+assert(dayBounds(day.end, calendar: calendar).start == day.end)
+calendar.firstWeekday = 1
+let march = monthDays(date, calendar: calendar)
+assert(march.count == 35 && march[7] == day)
+calendar.firstWeekday = 2
+let mondayGrid = monthDays(date, calendar: calendar)
+assert(mondayGrid.count == 42 && mondayGrid[13] == day)
+assert(calendar.component(.weekday, from: mondayGrid[0].start) == 2)
+assert(occurs(start: day.start, end: day.end, on: day))
+assert(occurs(start: day.start - 100, end: date, on: day))
+assert(!occurs(start: date, end: day.end, on: march[8]))
+assert(!occurs(start: day.end, end: day.end + 60, on: day))
+assert(occurs(start: day.start, end: day.start, on: day))
+for (hour, minute, expected) in [
+    (0, 0, false), (6, 59, false), (7, 0, true), (16, 59, true), (17, 0, false), (23, 59, false),
+] {
+    let localTime = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: date)!
+    assert(usesLightMode(at: localTime, calendar: calendar) == expected)
+}
+print("Rotation, month grid and appearance checks passed")
