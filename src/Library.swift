@@ -15,6 +15,7 @@ final class Library: ObservableObject {
     @Published private(set) var player: AVPlayer?
     private(set) var mediaLoadFinished = false
     private(set) var videoEnded = false
+    private(set) var videoFailed = false
     private var request: PHImageRequestID?
     private var videoObservers: [NSObjectProtocol] = []
     private var generation = 0
@@ -97,6 +98,7 @@ final class Library: ObservableObject {
         image = nil
         mediaLoadFinished = false
         videoEnded = false
+        videoFailed = false
     }
 
     func isCurrentMedia(_ token: Int) -> Bool {
@@ -156,7 +158,11 @@ final class Library: ObservableObject {
             ) { [weak self] _ in
                 DispatchQueue.main.async {
                     guard let self, self.isCurrentMedia(token) else { return }
-                    self.videoEnded = true
+                    if name == AVPlayerItem.failedToPlayToEndTimeNotification {
+                        self.videoFailed = true
+                    } else {
+                        self.videoEnded = true
+                    }
                 }
             }
             videoObservers.append(observer)

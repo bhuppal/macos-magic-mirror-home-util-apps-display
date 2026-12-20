@@ -65,3 +65,10 @@ assert(chooseAlbumID(savedID: "", albums: [("upper", "MAGICMIRROR")]) == "upper"
 assert(chooseAlbumID(savedID: "", albums: [("other", "MagicMirror Backup")]) == nil)
 assert(chooseAlbumID(savedID: "", albums: []) == nil)
 print("Default album and saved-choice checks passed")
+
+assert(DisplayTiming.calendarDefault == 5)
+assert(DisplayTiming.albumDefault == 5)
+assert(DisplayTiming.cameraDefault == 120)
+assert(DisplayTiming.slide(0) == 5)
+assert(DisplayTiming.camera(800) == 300)
+print("Display duration defaults and limits passed")

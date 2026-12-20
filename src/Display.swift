@@ -18,7 +18,9 @@ struct DisplayApp: App {
 
 struct Display: View {
     @StateObject private var library = Library()
-    @AppStorage("seconds") private var seconds = 60
+    @AppStorage("calendarDurationSeconds") private var calendarSeconds = DisplayTiming.calendarDefault
+    @AppStorage("albumDurationSeconds") private var albumSeconds = DisplayTiming.albumDefault
+    @AppStorage("cameraDurationSeconds") private var cameraSeconds = DisplayTiming.cameraDefault
     @AppStorage("randomThemes") private var randomThemes = true
     @AppStorage("photoTheme") private var theme = PhotoTheme.space
     @AppStorage("albumVideosMuted") private var albumVideosMuted = true
@@ -33,9 +35,9 @@ struct Display: View {
                     Color.black.ignoresSafeArea()
                     if let camera = session.camera {
                         PublicCameraView(camera: camera, closeTitle: "Skip Camera") { status in
-                            if session.camera?.id == camera.id, status == .unavailable {
-                                session.camera = nil
-                            }
+                            guard session.camera?.id == camera.id else { return }
+                            if status == .playing { session.cameraIsPlaying = true }
+                            if status == .unavailable { session.camera = nil }
                         } close: {
                             session.camera = nil
                         }
@@ -117,7 +119,7 @@ struct Display: View {
             }
             Divider()
             HStack(spacing: 10) {
-                Label("\(seconds) sec per photo", systemImage: "clock")
+                Label("Calendar \(calendarSeconds)s · Album \(albumSeconds)s", systemImage: "clock")
                 Spacer()
                 Text("Esc exits full screen")
             }
@@ -305,8 +307,10 @@ struct Display: View {
                 VStack(alignment: .leading, spacing: 20) {
                     GroupBox("Photos and videos") {
                         VStack(alignment: .leading, spacing: 12) {
-                            Stepper("Seconds per photo or maximum video length: \(seconds)",
-                                    value: $seconds, in: 5...3600, step: 5)
+                            Stepper("Calendar: \(calendarSeconds) seconds",
+                                    value: $calendarSeconds, in: DisplayTiming.slideRange, step: 5)
+                            Stepper("Each photo or video: \(albumSeconds) seconds",
+                                    value: $albumSeconds, in: DisplayTiming.slideRange, step: 5)
                             Toggle("Mute album videos", isOn: $albumVideosMuted)
                             Toggle("Random theme for each photo", isOn: $randomThemes)
                             if !randomThemes {
@@ -323,7 +327,11 @@ struct Display: View {
                     GroupBox("World Cameras") {
                         VStack(alignment: .leading, spacing: 9) {
                             Toggle("Show public cameras", isOn: $publicCamerasEnabled)
-                            Text("Up to 45 seconds after each 15-minute mark. Public video starts muted and may show ads.")
+                            if publicCamerasEnabled {
+                                Stepper("Camera break: \(cameraSeconds) seconds",
+                                        value: $cameraSeconds, in: DisplayTiming.cameraRange, step: 15)
+                            }
+                            Text("Camera breaks begin at the next slide change after each 15-minute mark. Public video starts muted and may show ads.")
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                             if publicCamerasEnabled {
@@ -391,7 +399,7 @@ struct Display: View {
             session.start = Date()
             session.events = library.events(at: session.start)
             library.clear()
-            let displaySeconds = max(1, seconds)
+            let displaySeconds = DisplayTiming.slide(calendarSeconds)
             for tick in 1...displaySeconds {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 guard !Task.isCancelled, session.running else { return }
@@ -415,7 +423,7 @@ struct Display: View {
                         $0 != .plain && $0 != session.background
                     }.randomElement()
                 }
-                await showMedia(asset, seconds: displaySeconds)
+                await showMedia(asset, seconds: DisplayTiming.slide(albumSeconds))
                 rotation.advance(count: assets.count)
             }
         }
@@ -433,14 +441,17 @@ struct Display: View {
         let loadDeadline = clock.now.advanced(by: .seconds(8))
         while !Task.isCancelled, session.running, library.isCurrentMedia(token), clock.now < loadDeadline {
             if let player = library.player {
-                guard let item = player.currentItem, item.status != .failed, !library.videoEnded else { return }
+                guard let item = player.currentItem, item.status != .failed, !library.videoFailed else { return }
                 if item.status == .readyToPlay {
                     session.showingVideo = true
                     player.play()
                     let playbackDeadline = clock.now.advanced(by: .seconds(seconds))
                     while !Task.isCancelled, session.running, library.isCurrentMedia(token),
-                          !library.videoEnded, item.status != .failed, clock.now < playbackDeadline {
-                        do { try await clock.sleep(until: min(playbackDeadline, clock.now.advanced(by: .milliseconds(100)))) }
+                          !library.videoFailed, item.status != .failed, clock.now < playbackDeadline {
+                        // Keep the last frame of a short clip until its turn ends.
+                        let nextCheck = library.videoEnded ? playbackDeadline
+                            : min(playbackDeadline, clock.now.advanced(by: .milliseconds(100)))
+                        do { try await clock.sleep(until: nextCheck) }
                         catch { return }
                     }
                     return
@@ -457,13 +468,24 @@ struct Display: View {
 
     @MainActor private func showCamera(_ camera: PublicCamera) async {
         library.clear()
+        session.cameraIsPlaying = false
         session.camera = camera
-        defer { session.camera = nil }
+        defer {
+            session.camera = nil
+            session.cameraIsPlaying = false
+        }
 
         let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(45))
-        while session.camera != nil && !Task.isCancelled && clock.now < deadline {
-            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+        let loadDeadline = clock.now.advanced(by: .seconds(14))
+        while session.camera != nil && !session.cameraIsPlaying && !Task.isCancelled && clock.now < loadDeadline {
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        }
+        guard session.camera != nil, session.cameraIsPlaying, !Task.isCancelled else { return }
+
+        let end = clock.now.advanced(by: .seconds(DisplayTiming.camera(cameraSeconds)))
+        while session.camera != nil && !Task.isCancelled && clock.now < end {
+            do { try await clock.sleep(until: min(end, clock.now.advanced(by: .milliseconds(100)))) }
+            catch { return }
         }
     }
 }
@@ -471,6 +493,7 @@ struct Display: View {
 final class Session: ObservableObject {
     @Published var background: PhotoTheme?
     @Published var camera: PublicCamera?
+    @Published var cameraIsPlaying = false
     @Published var showingVideo = false
     @Published var running = false
     @Published var busy = false

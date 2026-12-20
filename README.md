@@ -1,6 +1,6 @@
 # Calendar Photo Display for macOS
 
-A native SwiftUI app that turns a Mac into a family calendar and photo display. By default it alternates between a monthly calendar and the next item from a shuffled album every 60 seconds. Photos and videos share one shuffle. The calendar uses light mode from 7 AM to 5 PM local time and dark mode at other times.
+A native SwiftUI app that turns a Mac into a family calendar and photo display. By default it alternates between a monthly calendar for 5 seconds and the next item from a shuffled album for 5 seconds. Photos and videos share one shuffle. The calendar uses light mode from 7 AM to 5 PM local time and dark mode at other times.
 
 The main window puts your album, calendars, preview, and Start Full Screen in one place and follows your Mac’s appearance. The monthly calendar display retains its local-time light and dark schedule.
 
@@ -28,23 +28,23 @@ xcrun swiftc src/Rotation.swift tests/main.swift -o /tmp/calendar-photo-display-
 /tmp/calendar-photo-display-tests
 ```
 
-For a visual check, temporarily choose a 5-second interval. Verify the setup view lets you select a calendar and an album, then check that full screen alternates calendar → photo → calendar → another photo. Restore your preferred interval afterward.
+For a visual check, verify the setup view lets you select a calendar and an album, then start full screen. The default sequence is calendar (5 seconds) → photo or video (5 seconds) → calendar (5 seconds) → next shuffled item. With public cameras enabled, a camera interrupts at a slide boundary after each 15-minute mark, then the regular sequence resumes.
 
 The main-window refresh was checked for Swift syntax, but has not yet been visually verified on macOS.
 
 ## Run from Terminal
 
-With Xcode selected, run `sh scripts/run-local.sh` in the clone. The launcher
+With Xcode selected, run `sh scripts/run-local.sh` in the clone. To get the latest version first, run `git pull --ff-only origin main`. The launcher
 builds and signs a local temporary app bundle, then opens it. It does not change
 the clone or publish anything. If you use an Xcode app target with App Sandbox
 enabled, enable Outgoing Connections for the optional camera feature.
 
 ## World Cameras
 
-In **Settings**, turn on **World Cameras**. The buttons underneath preview each
+In **Settings → World Cameras**, turn on **Show public cameras**. The buttons underneath preview each
 feed without waiting or connecting your personal libraries. During full-screen
 playback, one camera appears at the next slide boundary after each 15-minute
-mark (up to 45 seconds). **Skip Camera** returns to the regular sequence;
+mark (2 minutes after the feed loads, by default). You can adjust the three durations in Settings. **Skip Camera** returns to the regular sequence;
 Escape exits full screen. An unavailable feed is skipped. The feature is off
 by default and never uses your Mac's camera.
 
@@ -69,8 +69,9 @@ shuffled round, then keeps looping. With multiple items, the last item in one
 round won't immediately repeat at the start of the next.
 
 Video plays automatically and starts muted unless you turn off **Mute album
-videos** in Settings. A clip finishes at its natural end or the configured
-maximum per-screen duration, whichever comes first. Items that fail to load
+videos** in Settings. Each loaded item gets 5 seconds by default. Long clips
+are cut at the end of that turn; short clips hold their last frame for the
+rest of the turn. Items that fail to load
 are skipped for that round. No photos, clips, or calendar entries are uploaded
 by the app.
 

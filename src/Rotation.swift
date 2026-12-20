@@ -80,3 +80,19 @@ func chooseAlbumID(
             .caseInsensitiveCompare("MagicMirror") == .orderedSame
     }?.id
 }
+
+enum DisplayTiming {
+    static let calendarDefault = 5
+    static let albumDefault = 5
+    static let cameraDefault = 120
+    static let slideRange = 5...3600
+    static let cameraRange = 15...300
+
+    static func slide(_ value: Int) -> Int {
+        min(slideRange.upperBound, max(slideRange.lowerBound, value))
+    }
+
+    static func camera(_ value: Int) -> Int {
+        min(cameraRange.upperBound, max(cameraRange.lowerBound, value))
+    }
+}
