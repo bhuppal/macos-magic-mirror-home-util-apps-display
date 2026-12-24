@@ -1,8 +1,47 @@
-# Calendar Photo Display for macOS
+# Magic Mirror — Calendar & Photo Display for macOS
 
-A native SwiftUI app that turns a Mac into a family calendar and photo display. By default it alternates between a monthly calendar for 30 seconds and the next item from a shuffled album (30 seconds for photos, full duration for videos). Photos and videos share one shuffle. The calendar uses light mode from 7 AM to 5 PM local time and dark mode at other times.
+A native SwiftUI app that transforms your Mac into a family calendar, photo and video display, learning board, and window to the world.
 
-The main window puts your album, calendars, preview, and Start Full Screen in one place and follows your Mac’s appearance. The monthly calendar display retains its local-time light and dark schedule.
+## Features at a glance
+
+| Feature | Default behavior |
+| --- | --- |
+| Monthly calendar | 30 seconds; light appearance 7 AM–5 PM, dark otherwise |
+| Family photos | 30 seconds each; shuffled album, optional random kids' background themes |
+| Family videos | Play to the end; muted by default |
+| Kids' Learning | 11 high-contrast white boards (A–Z and groups of ten through 100), five minutes per board, with a five-minute gap |
+| World Cameras | Optional 16 public feeds; a two-minute break after each 15-minute mark, at a slide boundary |
+
+SwiftUI, PhotoKit, EventKit, AVFoundation, and WebKit run natively on macOS 14+. The app does not upload photos, videos, or calendar events. The camera feature connects only to public third-party sources.
+
+- [Quick start](#quick-start)
+- [Build and run in Xcode](#build-and-run)
+- [Tests](#test)
+- [Kids' Learning](#kids-learning)
+- [World camera gallery — all 16 feeds](#world-cameras)
+- [Photos and videos](#photos-and-videos)
+
+## Quick start
+
+Install Xcode and select its command-line tools. Then open Terminal on the Mac which will run the display:
+
+```sh
+mkdir -p ~/Projects
+cd ~/Projects
+git clone https://github.com/bhuppal/macos-magic-mirror-home-util-apps-display.git
+cd macos-magic-mirror-home-util-apps-display
+sh scripts/run-local.sh
+```
+
+The app builds and opens. Select **Connect Calendars and Photos**, choose your calendar and the `MagicMirror` album (or another album), then select **Start Full Screen**. Grant the requested Calendar and Photos permissions; the app uses them only to read selected data. In **Settings**, configure the optional public cameras and learning boards. Press Escape to leave full screen.
+
+After cloning once, quit the running app and use this single command from any Terminal location to update and launch:
+
+```sh
+(cd ~/Projects/macos-magic-mirror-home-util-apps-display && git pull --ff-only origin main && sh scripts/run-local.sh)
+```
+
+To launch without pulling, omit `git pull --ff-only origin main &&`.
 
 ## Build and run
 
@@ -30,7 +69,7 @@ xcrun swiftc src/Rotation.swift tests/main.swift -o /tmp/calendar-photo-display-
 
 For a visual check, verify the setup view lets you select a calendar and an album, then start full screen. The default sequence is calendar (30 seconds) → photo (30 seconds) or video (full duration) → calendar (30 seconds) → next shuffled item. With public cameras enabled, a camera interrupts at a slide boundary after each 15-minute mark, then the regular sequence resumes.
 
-The main-window refresh was checked for Swift syntax, but has not yet been visually verified on macOS.
+The recent changes have been checked for Swift syntax and camera source availability. The native build, playback, slideshow transitions and full-screen learning board layout still need verification on macOS. Run the test command above on your Mac; the tests cover rotation, calendar calculations, timings, learning cards and camera scheduling.
 
 ## Run from Terminal
 
@@ -69,46 +108,28 @@ mark (2 minutes after the feed loads, by default). If a video is playing when a 
 Escape exits full screen. An unavailable feed is skipped. The feature is off
 by default and never uses your Mac's camera.
 
-- [Yellowstone National Park](https://www.nps.gov/yell/learn/photosmultimedia/webcams.htm):
-  a regularly refreshed National Park Service still image, not video.
-- [Shibuya, Tokyo](https://www.youtube.com/watch?v=EH2k3wX-O4w):
-  public video from Shibuya Television.
-- [Santa Claus Village, Finland](https://www.youtube.com/watch?v=LfY3ThzoXlw):
-  public video from the City of Rovaniemi.
+### Camera preview gallery
 
-Seven nature and garden cameras:
+Each image is linked to its public provider page. **Webcam/satellite images** (7) are linked directly to the provider's latest available still; **video previews** (9) are the publisher's YouTube thumbnails, not screenshots of the current live video. Images are hosted by the original providers, may be cached by GitHub, and can be dark, stale, or unavailable. Click a preview to open the actual source. No camera recordings or third-party images are bundled in this repository.
 
-- [Wilhelma Botanical Garden, Germany](https://www.wilhelma.de/aktuelles/webcam):
-  magnolia grove, water lilies, and historic glasshouses; refreshed still image.
-- [Tropical Hummingbirds, Panama](https://www.allaboutbirds.org/cams/panama-hummingbird-feeders/):
-  hummingbird feeders at a tropical rainforest lodge; public video.
-- [Blooming Baroque Gardens, Germany](https://www.blueba.de/en/webcam.html):
-  ornamental gardens; provider refreshes the image from 7 AM to 9 PM local time.
-- [Cornell Bird Feeding Garden, USA](https://www.allaboutbirds.org/cams/cornell-lab-feederwatch/):
-  bird feeding garden beside Sapsucker Woods; public video.
-- [Elk Prairie, Redwood National and State Parks, USA](https://www.nps.gov/media/webcam/view.htm?id=7553A227-AAEA-6A87-2496155B0FB5BE97):
-  grassland and redwood forest, with possible elk sightings; refreshed still image.
-- [Alnwick Garden Woodland, England](https://www.alnwickgarden.com/2026/09/24/climate-action-hub-installs-wildlife-cameras/):
-  woodland wildlife camera from the garden's Climate Action Hub; public video.
-- [Lake McDonald, Glacier National Park, USA](https://www.nps.gov/media/webcam/view.htm?id=81B4690A-1DD8-B71B-0B2D069E1CB02E6A):
-  mountains, lakeshore and seasonal forests; refreshed still image.
-
-Six more public feeds for space, waterfalls, and beaches (16 feeds total):
-
-- [Earth from the International Space Station](https://eol.jsc.nasa.gov/ESRS/HDEV/):
-  NASA's official external HD camera; public video. Earth can be dark during orbital nighttime, and signals may be interrupted.
-- [Niagara Falls, Canada / USA](https://www.youtube.com/watch?v=gIv9J38Dax8):
-  EarthCam's view of Horseshoe Falls; public video.
-- [Waikiki Beach, Hawaii, USA](https://www.youtube.com/watch?v=z_Dn0wGfGSU):
-  EarthCam's view from Honolulu; public video.
-- [Planet Earth from GOES-19](https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G19):
-  NOAA's full-disk GeoColor satellite image, usually updated every 10 minutes;
-  visible color by day and multispectral infrared imagery at night. Educational
-  imagery, not a live motion camera or operational weather forecast.
-- [Rhine Falls, Switzerland](https://rhyfall-maendli.ch/en/travel-planning/livecam/):
-  Schaffhauserland Tourismus's waterfall view linked by Rhine Falls Boat Tours; public video.
-- [Malaquite Beach, Padre Island, Texas, USA](https://www.nps.gov/media/webcam/view.htm?id=81B467E2-1DD8-B71B-0B91DCA0B089397B):
-  a National Park Service webcam of the shore, refreshed about once a minute.
+| Preview | Camera and description |
+| --- | --- |
+| <a href="https://www.nps.gov/yell/learn/photosmultimedia/webcams.htm"><img src="https://www.nps.gov/webcams-yell/mammoth_parade.jpg" alt="Yellowstone National Park, USA — Webcam image" width="360"></a> | **01. [Yellowstone National Park, USA](https://www.nps.gov/yell/learn/photosmultimedia/webcams.htm)** <br> Mammoth Hot Springs and surrounding mountains; refreshed still image. <br> **Webcam image** · National Park Service |
+| <a href="https://www.youtube.com/watch?v=EH2k3wX-O4w"><img src="https://i.ytimg.com/vi/EH2k3wX-O4w/maxresdefault.jpg" alt="Shibuya, Tokyo, Japan — Video preview" width="360"></a> | **02. [Shibuya, Tokyo, Japan](https://www.youtube.com/watch?v=EH2k3wX-O4w)** <br> Street scenes and city activity in Shibuya. <br> **Video preview** · Shibuya Television |
+| <a href="https://www.youtube.com/watch?v=LfY3ThzoXlw"><img src="https://i.ytimg.com/vi/LfY3ThzoXlw/maxresdefault.jpg" alt="Santa Claus Village, Finland — Video preview" width="360"></a> | **03. [Santa Claus Village, Finland](https://www.youtube.com/watch?v=LfY3ThzoXlw)** <br> The Arctic Circle village, festive lights and seasonal snow. <br> **Video preview** · City of Rovaniemi |
+| <a href="https://www.wilhelma.de/aktuelles/webcam"><img src="https://www.wilhelma.de/fileadmin/webcam/webcam02.jpg" alt="Wilhelma Botanical Garden, Germany — Webcam image" width="360"></a> | **04. [Wilhelma Botanical Garden, Germany](https://www.wilhelma.de/aktuelles/webcam)** <br> Magnolias, water lilies and the historic glasshouses. <br> **Webcam image** · Wilhelma |
+| <a href="https://www.allaboutbirds.org/cams/panama-hummingbird-feeders/"><img src="https://i.ytimg.com/vi/0xFARCdZ3vA/maxresdefault.jpg" alt="Tropical Hummingbirds, Panama — Video preview" width="360"></a> | **05. [Tropical Hummingbirds, Panama](https://www.allaboutbirds.org/cams/panama-hummingbird-feeders/)** <br> Hummingbirds visiting feeders in tropical rainforest surroundings. <br> **Video preview** · Cornell Lab Bird Cams / Canopy Tower |
+| <a href="https://www.blueba.de/en/webcam.html"><img src="https://www.blueba.de/Aktuell/livepic.jpg" alt="Blooming Baroque Gardens, Germany — Webcam image" width="360"></a> | **06. [Blooming Baroque Gardens, Germany](https://www.blueba.de/en/webcam.html)** <br> Formal gardens at Ludwigsburg Palace; lighting and flowers change with the season. <br> **Webcam image** · Blühendes Barock |
+| <a href="https://www.allaboutbirds.org/cams/cornell-lab-feederwatch/"><img src="https://i.ytimg.com/vi/x10vL6_47Dw/maxresdefault.jpg" alt="Cornell Bird Feeding Garden, USA — Video preview" width="360"></a> | **07. [Cornell Bird Feeding Garden, USA](https://www.allaboutbirds.org/cams/cornell-lab-feederwatch/)** <br> Birds feeding near Sapsucker Woods, New York. <br> **Video preview** · Cornell Lab Bird Cams |
+| <a href="https://www.nps.gov/media/webcam/view.htm?id=7553A227-AAEA-6A87-2496155B0FB5BE97"><img src="https://www.nps.gov/webcams-redw/Elk_Prairie.jpg" alt="Elk Prairie, Redwood Parks, USA — Webcam image" width="360"></a> | **08. [Elk Prairie, Redwood Parks, USA](https://www.nps.gov/media/webcam/view.htm?id=7553A227-AAEA-6A87-2496155B0FB5BE97)** <br> An open meadow backed by redwood forest; elk may appear. <br> **Webcam image** · National Park Service |
+| <a href="https://www.alnwickgarden.com/2026/09/24/climate-action-hub-installs-wildlife-cameras/"><img src="https://i.ytimg.com/vi/UUh2v4ZEd8g/maxresdefault.jpg" alt="Alnwick Garden Woodland, England — Video preview" width="360"></a> | **09. [Alnwick Garden Woodland, England](https://www.alnwickgarden.com/2026/09/24/climate-action-hub-installs-wildlife-cameras/)** <br> A woodland floor and trees viewed by the Climate Action Hub wildlife camera. <br> **Video preview** · The Alnwick Garden |
+| <a href="https://www.nps.gov/media/webcam/view.htm?id=81B4690A-1DD8-B71B-0B2D069E1CB02E6A"><img src="https://www.nps.gov/webcams-glac/LakeMcDonald1.jpg" alt="Lake McDonald, Glacier National Park, USA — Webcam image" width="360"></a> | **10. [Lake McDonald, Glacier National Park, USA](https://www.nps.gov/media/webcam/view.htm?id=81B4690A-1DD8-B71B-0B2D069E1CB02E6A)** <br> A mountain lake, forested shoreline and seasonal scenery. <br> **Webcam image** · National Park Service |
+| <a href="https://eol.jsc.nasa.gov/ESRS/HDEV/"><img src="https://i.ytimg.com/vi/ROboUHfPUrU/maxresdefault.jpg" alt="Earth from the International Space Station — Video preview" width="360"></a> | **11. [Earth from the International Space Station](https://eol.jsc.nasa.gov/ESRS/HDEV/)** <br> Official external HD views from orbit; occasional darkness or loss of signal is normal. <br> **Video preview** · NASA |
+| <a href="https://www.youtube.com/watch?v=gIv9J38Dax8"><img src="https://i.ytimg.com/vi/gIv9J38Dax8/maxresdefault.jpg" alt="Niagara Falls, Canada / USA — Video preview" width="360"></a> | **12. [Niagara Falls, Canada / USA](https://www.youtube.com/watch?v=gIv9J38Dax8)** <br> Horseshoe Falls, mist, river and changing light. <br> **Video preview** · EarthCam / Fallsview Casino Resort |
+| <a href="https://www.youtube.com/watch?v=z_Dn0wGfGSU"><img src="https://i.ytimg.com/vi/z_Dn0wGfGSU/maxresdefault.jpg" alt="Waikiki Beach, Hawaii, USA — Video preview" width="360"></a> | **13. [Waikiki Beach, Hawaii, USA](https://www.youtube.com/watch?v=z_Dn0wGfGSU)** <br> Honolulu’s shoreline and turquoise Pacific waters. <br> **Video preview** · EarthCam / Hilton Waikiki Beach |
+| <a href="https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G19"><img src="https://cdn.star.nesdis.noaa.gov/GOES19/ABI/FD/GEOCOLOR/1808x1808.jpg" alt="Planet Earth from GOES-19 — Satellite image" width="360"></a> | **14. [Planet Earth from GOES-19](https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G19)** <br> Full-disk GeoColor Earth imagery, typically updated about every 10 minutes; multispectral infrared at night. Educational, not a weather forecast. <br> **Satellite image** · NOAA NESDIS / STAR and CIRA/RAMMB |
+| <a href="https://rhyfall-maendli.ch/en/travel-planning/livecam/"><img src="https://i.ytimg.com/vi/h7RChRwe2mM/maxresdefault.jpg" alt="Rhine Falls, Switzerland — Video preview" width="360"></a> | **15. [Rhine Falls, Switzerland](https://rhyfall-maendli.ch/en/travel-planning/livecam/)** <br> A broad waterfall and historic scenery along the Rhine. <br> **Video preview** · Schaffhauserland Tourismus / Rhine Falls Boat Tours |
+| <a href="https://www.nps.gov/media/webcam/view.htm?id=81B467E2-1DD8-B71B-0B91DCA0B089397B"><img src="https://www.nps.gov/webcams-pais/camera.jpg" alt="Malaquite Beach, Padre Island, Texas, USA — Webcam image" width="360"></a> | **16. [Malaquite Beach, Padre Island, Texas, USA](https://www.nps.gov/media/webcam/view.htm?id=81B467E2-1DD8-B71B-0B91DCA0B089397B)** <br> Sandy shore, dunes and Gulf waters; provider refreshes approximately every minute. <br> **Webcam image** · National Park Service |
 
 Cameras rotate in order; they can be dark at night, and daytime-only snapshots may show the last available image.
 Video starts muted. These are third-party, unfiltered feeds; video may include
