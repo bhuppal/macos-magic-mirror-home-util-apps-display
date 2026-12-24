@@ -72,3 +72,34 @@ assert(DisplayTiming.cameraDefault == 120)
 assert(DisplayTiming.slide(0) == 5)
 assert(DisplayTiming.camera(800) == 300)
 print("Display duration defaults and limits passed")
+
+// Videos are not constrained by the photo timer, including multi-minute clips.
+var playingVideo = VideoPlaybackWatchdog()
+for second in 0...1800 {
+    assert(playingVideo.shouldContinue(
+        positionSeconds: Double(second), elapsed: .seconds(second), ended: false, failed: false))
+}
+assert(!playingVideo.shouldContinue(
+    positionSeconds: 1800, elapsed: .seconds(1800), ended: true, failed: false))
+
+// A short clip advances immediately on completion, even before five seconds.
+var shortVideo = VideoPlaybackWatchdog()
+assert(shortVideo.shouldContinue(
+    positionSeconds: 1, elapsed: .seconds(1), ended: false, failed: false))
+assert(!shortVideo.shouldContinue(
+    positionSeconds: 2, elapsed: .seconds(2), ended: true, failed: false))
+
+// Progress resets the stall budget; invalid times do not count as progress.
+var stalledVideo = VideoPlaybackWatchdog()
+assert(stalledVideo.shouldContinue(
+    positionSeconds: 0, elapsed: .seconds(29), ended: false, failed: false))
+assert(stalledVideo.shouldContinue(
+    positionSeconds: 10, elapsed: .seconds(30), ended: false, failed: false))
+assert(stalledVideo.shouldContinue(
+    positionSeconds: .nan, elapsed: .seconds(59), ended: false, failed: false))
+assert(!stalledVideo.shouldContinue(
+    positionSeconds: 10, elapsed: .seconds(60), ended: false, failed: false))
+var failedVideo = VideoPlaybackWatchdog()
+assert(!failedVideo.shouldContinue(
+    positionSeconds: 0, elapsed: .zero, ended: false, failed: true))
+print("Full video playback, completion, and stalled/failed video checks passed")

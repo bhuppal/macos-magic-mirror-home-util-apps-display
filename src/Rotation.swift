@@ -96,3 +96,22 @@ enum DisplayTiming {
         min(cameraRange.upperBound, max(cameraRange.lowerBound, value))
     }
 }
+
+/// Unlike a photo interval, a video has no fixed maximum playback time.
+/// Only a natural end, a failure or 30 seconds without progress ends the turn.
+struct VideoPlaybackWatchdog {
+    private var furthestPosition: Double = 0
+    private var lastProgress: Duration = .zero
+    static let stallLimit: Duration = .seconds(30)
+
+    mutating func shouldContinue(
+        positionSeconds: Double, elapsed: Duration, ended: Bool, failed: Bool
+    ) -> Bool {
+        guard !ended, !failed else { return false }
+        if positionSeconds.isFinite, positionSeconds > furthestPosition {
+            furthestPosition = positionSeconds
+            lastProgress = elapsed
+        }
+        return elapsed - lastProgress < Self.stallLimit
+    }
+}

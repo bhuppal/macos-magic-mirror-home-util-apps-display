@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import CoreMedia
 import EventKit
 import Photos
 import QuartzCore
@@ -119,7 +120,7 @@ struct Display: View {
             }
             Divider()
             HStack(spacing: 10) {
-                Label("Calendar \(calendarSeconds)s · Album \(albumSeconds)s", systemImage: "clock")
+                Label("Calendar \(calendarSeconds)s · Photos \(albumSeconds)s · Full videos", systemImage: "clock")
                 Spacer()
                 Text("Esc exits full screen")
             }
@@ -309,8 +310,11 @@ struct Display: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Stepper("Calendar: \(calendarSeconds) seconds",
                                     value: $calendarSeconds, in: DisplayTiming.slideRange, step: 5)
-                            Stepper("Each photo or video: \(albumSeconds) seconds",
+                            Stepper("Each photo: \(albumSeconds) seconds",
                                     value: $albumSeconds, in: DisplayTiming.slideRange, step: 5)
+                            Text("Videos play to the end before the next slide.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
                             Toggle("Mute album videos", isOn: $albumVideosMuted)
                             Toggle("Random theme for each photo", isOn: $randomThemes)
                             if !randomThemes {
@@ -331,7 +335,7 @@ struct Display: View {
                                 Stepper("Camera break: \(cameraSeconds) seconds",
                                         value: $cameraSeconds, in: DisplayTiming.cameraRange, step: 15)
                             }
-                            Text("Camera breaks begin at the next slide change after each 15-minute mark. Public video starts muted and may show ads.")
+                            Text("Camera breaks begin at the next slide change after each 15-minute mark, including after a video finishes. Public video starts muted and may show ads.")
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
                             if publicCamerasEnabled {
@@ -423,13 +427,13 @@ struct Display: View {
                         $0 != .plain && $0 != session.background
                     }.randomElement()
                 }
-                await showMedia(asset, seconds: DisplayTiming.slide(albumSeconds))
+                await showMedia(asset, photoSeconds: DisplayTiming.slide(albumSeconds))
                 rotation.advance(count: assets.count)
             }
         }
     }
 
-    @MainActor private func showMedia(_ asset: PHAsset, seconds: Int) async {
+    @MainActor private func showMedia(_ asset: PHAsset, photoSeconds: Int) async {
         let token = library.load(asset, muted: albumVideosMuted)
         defer {
             if library.isCurrentMedia(token) {
@@ -445,20 +449,25 @@ struct Display: View {
                 if item.status == .readyToPlay {
                     session.showingVideo = true
                     player.play()
-                    let playbackDeadline = clock.now.advanced(by: .seconds(seconds))
+                    let playbackStart = clock.now
+                    var watchdog = VideoPlaybackWatchdog()
+                    // A video is never timed like a photo. Wait for AVPlayer's
+                    // end notification; only skip failures or prolonged stalls.
                     while !Task.isCancelled, session.running, library.isCurrentMedia(token),
-                          !library.videoFailed, item.status != .failed, clock.now < playbackDeadline {
-                        // Keep the last frame of a short clip until its turn ends.
-                        let nextCheck = library.videoEnded ? playbackDeadline
-                            : min(playbackDeadline, clock.now.advanced(by: .milliseconds(100)))
-                        do { try await clock.sleep(until: nextCheck) }
+                          watchdog.shouldContinue(
+                            positionSeconds: CMTimeGetSeconds(player.currentTime()),
+                            elapsed: playbackStart.duration(to: clock.now),
+                            ended: library.videoEnded,
+                            failed: library.videoFailed || item.status == .failed
+                          ) {
+                        do { try await Task.sleep(for: .milliseconds(100)) }
                         catch { return }
                     }
                     return
                 }
             } else if library.mediaLoadFinished {
                 guard library.image != nil else { return }
-                try? await Task.sleep(for: .seconds(seconds))
+                try? await Task.sleep(for: .seconds(photoSeconds))
                 return
             }
             do { try await clock.sleep(until: min(loadDeadline, clock.now.advanced(by: .milliseconds(100)))) }
