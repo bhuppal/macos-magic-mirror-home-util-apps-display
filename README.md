@@ -86,6 +86,20 @@ the next slide boundary shows one large white board with bold black letters and 
 - A–Z, all 26 uppercase letters visible at once.
 - 1–10, 11–20, 21–30, 31–40, 41–50, 51–60, 61–70, 71–80, 81–90, 91–100.
 
+### Learning board previews
+
+These original layout mockups illustrate the white-background, bold black design. They represent the intended full-screen layout; they are not captures from a running macOS app.
+
+**Alphabet (A–Z)**
+
+![Alphabet learning board with A through Z in large black letters on a white background](docs/previews/kids-alphabet.png)
+
+**Counting (1–10)**
+
+![Counting learning board with numbers one through ten in large black type on a white background](docs/previews/kids-counting.png)
+
+The ten counting boards follow the same layout through 91–100.
+
 The boards cycle in this order and repeat. The grid scales to the screen, with
 fewer columns on a narrow display. After each board, the calendar and shuffled
 album resume for another five minutes by default. Under **Settings → Kids'
