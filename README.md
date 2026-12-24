@@ -42,7 +42,7 @@ enabled, enable Outgoing Connections for the optional camera feature.
 ## Kids' Learning
 
 Learning boards are enabled by default. After five minutes of regular playback,
-the next slide boundary shows one large, colorful board for **five minutes**:
+the next slide boundary shows one large white board with bold black letters and numbers for **five minutes**:
 
 - A–Z, all 26 uppercase letters visible at once.
 - 1–10, 11–20, 21–30, 31–40, 41–50, 51–60, 61–70, 71–80, 81–90, 91–100.

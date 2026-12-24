@@ -4,14 +4,6 @@ import SwiftUI
 struct LearningSlideView: View {
     let slide: LearningSlide
 
-    private let colors: [Color] = [
-        Color(red: 0.99, green: 0.82, blue: 0.37),
-        Color(red: 0.46, green: 0.87, blue: 0.96),
-        Color(red: 0.98, green: 0.65, blue: 0.78),
-        Color(red: 0.64, green: 0.91, blue: 0.66),
-        Color(red: 0.79, green: 0.72, blue: 1.00)
-    ]
-
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
@@ -23,16 +15,17 @@ struct LearningSlideView: View {
             let headerHeight = max(20, height * 0.14)
             let cellWidth = max(1, (width - 2 * margin - CGFloat(columns - 1) * spacing) / CGFloat(columns))
             let cellHeight = max(1, (height - 2 * margin - headerHeight - CGFloat(rows) * spacing) / CGFloat(rows))
-            let fontSize = max(1, min(cellHeight * 0.70, cellWidth * (slide.isAlphabet ? 0.72 : 0.48)))
+            let widthFactor: CGFloat = slide.isAlphabet ? 0.72 : (slide.symbols.last?.count == 3 ? 0.48 : 0.66)
+            let fontSize = max(1, min(cellHeight * 0.70, cellWidth * widthFactor))
             VStack(spacing: spacing) {
                 VStack(spacing: 2) {
                     Text(slide.isAlphabet ? "LET'S LEARN THE ALPHABET" : "LET'S PRACTICE COUNTING")
                         .font(.system(size: max(8, headerHeight * 0.17), weight: .semibold, design: .rounded))
                         .tracking(1)
-                        .foregroundStyle(.white.opacity(0.78))
+                        .foregroundStyle(Color.black.opacity(0.70))
                     Text(slide.title)
                         .font(.system(size: max(12, headerHeight * 0.46), weight: .heavy, design: .rounded))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.black)
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.4)
@@ -46,11 +39,15 @@ struct LearningSlideView: View {
                                 .font(.system(size: fontSize, weight: .heavy, design: .rounded))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.3)
-                                .foregroundStyle(colors[(index + row) % colors.count])
+                                .foregroundStyle(Color.black)
                                 .frame(width: cellWidth, height: cellHeight)
                                 .background(
                                     RoundedRectangle(cornerRadius: min(24, cellHeight * 0.14))
-                                        .fill(Color.white.opacity(0.09))
+                                        .fill(Color(white: 0.975))
+                                        .overlay {
+                                            RoundedRectangle(cornerRadius: min(24, cellHeight * 0.14))
+                                                .strokeBorder(Color.black.opacity(0.12), lineWidth: 1)
+                                        }
                                 )
                         }
                     }
@@ -60,13 +57,7 @@ struct LearningSlideView: View {
             .padding(margin)
             .frame(width: width, height: height)
         }
-        .background(
-            LinearGradient(
-                colors: [Color(red: 0.06, green: 0.11, blue: 0.24),
-                         Color(red: 0.15, green: 0.10, blue: 0.31)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        )
+        .background(Color.white)
+        .environment(\.colorScheme, .light)
     }
 }
