@@ -43,7 +43,7 @@ enabled, enable Outgoing Connections for the optional camera feature.
 
 In **Settings → World Cameras**, turn on **Show public cameras**. The buttons underneath preview each
 feed without waiting or connecting your personal libraries. During full-screen
-playback, one camera appears at the next slide boundary after each 15-minute
+playback, one of the 10 cameras appears at the next slide boundary after each 15-minute
 mark (2 minutes after the feed loads, by default). If a video is playing when a camera is due, the camera waits until that video finishes. You can adjust the calendar, photo, and camera durations in Settings. **Skip Camera** returns to the regular sequence;
 Escape exits full screen. An unavailable feed is skipped. The feature is off
 by default and never uses your Mac's camera.
@@ -55,6 +55,24 @@ by default and never uses your Mac's camera.
 - [Santa Claus Village, Finland](https://www.youtube.com/watch?v=LfY3ThzoXlw):
   public video from the City of Rovaniemi.
 
+Seven additional nature and garden cameras (10 total):
+
+- [Wilhelma Botanical Garden, Germany](https://www.wilhelma.de/aktuelles/webcam):
+  magnolia grove, water lilies, and historic glasshouses; refreshed still image.
+- [Tropical Hummingbirds, Panama](https://www.allaboutbirds.org/cams/panama-hummingbird-feeders/):
+  hummingbird feeders at a tropical rainforest lodge; public video.
+- [Blooming Baroque Gardens, Germany](https://www.blueba.de/en/webcam.html):
+  ornamental gardens; provider refreshes the image from 7 AM to 9 PM local time.
+- [Cornell Bird Feeding Garden, USA](https://www.allaboutbirds.org/cams/cornell-lab-feederwatch/):
+  bird feeding garden beside Sapsucker Woods; public video.
+- [Elk Prairie, Redwood National and State Parks, USA](https://www.nps.gov/media/webcam/view.htm?id=7553A227-AAEA-6A87-2496155B0FB5BE97):
+  grassland and redwood forest, with possible elk sightings; refreshed still image.
+- [Alnwick Garden Woodland, England](https://www.alnwickgarden.com/2026/09/24/climate-action-hub-installs-wildlife-cameras/):
+  woodland wildlife camera from the garden's Climate Action Hub; public video.
+- [Lake McDonald, Glacier National Park, USA](https://www.nps.gov/media/webcam/view.htm?id=81B4690A-1DD8-B71B-0B2D069E1CB02E6A):
+  mountains, lakeshore and seasonal forests; refreshed still image.
+
+Cameras rotate in order; they can be dark at night, and daytime-only snapshots may show the last available image.
 Video starts muted. These are third-party, unfiltered feeds; video may include
 ads, switch to highlights, or go offline. The app does not upload your photos
 or events or store the streams. Preview them before enabling on a family screen.

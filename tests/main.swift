@@ -53,6 +53,13 @@ assert(cameras.take(at: .seconds(3600), count: 3) == 2)
 assert(cameras.take(at: .seconds(3600), count: 3) == nil)
 assert(cameras.take(at: .seconds(4500), count: 0) == nil)
 assert(cameras.take(at: .seconds(4500), count: 3) == 0)
+// The expanded ten-camera lineup advances once per due break and wraps.
+var expandedCameras = CameraSchedule()
+for index in 0..<20 {
+    let elapsed = Duration.seconds((index + 1) * 900)
+    assert(expandedCameras.take(at: elapsed, count: 10) == index % 10)
+    assert(expandedCameras.take(at: elapsed, count: 10) == nil)
+}
 print("Camera scheduling and wraparound checks passed")
 
 let familyAlbums: [(id: String, title: String?)] = [
