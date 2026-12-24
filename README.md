@@ -64,7 +64,7 @@ in order. Test Escape while a board is displayed.
 
 In **Settings → World Cameras**, turn on **Show public cameras**. The buttons underneath preview each
 feed without waiting or connecting your personal libraries. During full-screen
-playback, one of the 10 cameras appears at the next slide boundary after each 15-minute
+playback, one of the 16 cameras appears at the next slide boundary after each 15-minute
 mark (2 minutes after the feed loads, by default). If a video is playing when a camera is due, the camera waits until that video finishes. You can adjust the calendar, photo, and camera durations in Settings. **Skip Camera** returns to the regular sequence;
 Escape exits full screen. An unavailable feed is skipped. The feature is off
 by default and never uses your Mac's camera.
@@ -76,7 +76,7 @@ by default and never uses your Mac's camera.
 - [Santa Claus Village, Finland](https://www.youtube.com/watch?v=LfY3ThzoXlw):
   public video from the City of Rovaniemi.
 
-Seven additional nature and garden cameras (10 total):
+Seven nature and garden cameras:
 
 - [Wilhelma Botanical Garden, Germany](https://www.wilhelma.de/aktuelles/webcam):
   magnolia grove, water lilies, and historic glasshouses; refreshed still image.
@@ -92,6 +92,23 @@ Seven additional nature and garden cameras (10 total):
   woodland wildlife camera from the garden's Climate Action Hub; public video.
 - [Lake McDonald, Glacier National Park, USA](https://www.nps.gov/media/webcam/view.htm?id=81B4690A-1DD8-B71B-0B2D069E1CB02E6A):
   mountains, lakeshore and seasonal forests; refreshed still image.
+
+Six more public feeds for space, waterfalls, and beaches (16 feeds total):
+
+- [Earth from the International Space Station](https://eol.jsc.nasa.gov/ESRS/HDEV/):
+  NASA's official external HD camera; public video. Earth can be dark during orbital nighttime, and signals may be interrupted.
+- [Niagara Falls, Canada / USA](https://www.youtube.com/watch?v=gIv9J38Dax8):
+  EarthCam's view of Horseshoe Falls; public video.
+- [Waikiki Beach, Hawaii, USA](https://www.youtube.com/watch?v=z_Dn0wGfGSU):
+  EarthCam's view from Honolulu; public video.
+- [Planet Earth from GOES-19](https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G19):
+  NOAA's full-disk GeoColor satellite image, usually updated every 10 minutes;
+  visible color by day and multispectral infrared imagery at night. Educational
+  imagery, not a live motion camera or operational weather forecast.
+- [Rhine Falls, Switzerland](https://rhyfall-maendli.ch/en/travel-planning/livecam/):
+  Schaffhauserland Tourismus's waterfall view linked by Rhine Falls Boat Tours; public video.
+- [Malaquite Beach, Padre Island, Texas, USA](https://www.nps.gov/media/webcam/view.htm?id=81B467E2-1DD8-B71B-0B91DCA0B089397B):
+  a National Park Service webcam of the shore, refreshed about once a minute.
 
 Cameras rotate in order; they can be dark at night, and daytime-only snapshots may show the last available image.
 Video starts muted. These are third-party, unfiltered feeds; video may include

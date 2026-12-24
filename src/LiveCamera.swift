@@ -55,7 +55,31 @@ struct PublicCamera: Identifiable {
         .init(id: "glacier-lake", place: "Lake McDonald, Glacier National Park, USA",
               credit: "National Park Service · Refreshing camera image",
               source: URL(string: "https://www.nps.gov/media/webcam/view.htm?id=81B4690A-1DD8-B71B-0B2D069E1CB02E6A")!,
-              feed: .snapshot(URL(string: "https://www.nps.gov/webcams-glac/LakeMcDonald1.jpg")!))
+              feed: .snapshot(URL(string: "https://www.nps.gov/webcams-glac/LakeMcDonald1.jpg")!)),
+        .init(id: "iss-earth", place: "Earth from the International Space Station",
+              credit: "NASA · External ISS camera · YouTube",
+              source: URL(string: "https://eol.jsc.nasa.gov/ESRS/HDEV/")!,
+              feed: .youtube("ROboUHfPUrU")),
+        .init(id: "niagara-falls", place: "Niagara Falls, Canada / USA",
+              credit: "EarthCam · Fallsview Casino Resort · YouTube",
+              source: URL(string: "https://www.youtube.com/watch?v=gIv9J38Dax8")!,
+              feed: .youtube("gIv9J38Dax8")),
+        .init(id: "waikiki-beach", place: "Waikiki Beach, Hawaii, USA",
+              credit: "EarthCam · Hilton Waikiki Beach · YouTube",
+              source: URL(string: "https://www.youtube.com/watch?v=z_Dn0wGfGSU")!,
+              feed: .youtube("z_Dn0wGfGSU")),
+        .init(id: "goes-earth", place: "Planet Earth from GOES-19",
+              credit: "NOAA NESDIS / STAR · CIRA/RAMMB GeoColor · Updated satellite image",
+              source: URL(string: "https://www.star.nesdis.noaa.gov/GOES/fulldisk.php?sat=G19")!,
+              feed: .snapshot(URL(string: "https://cdn.star.nesdis.noaa.gov/GOES19/ABI/FD/GEOCOLOR/1808x1808.jpg")!)),
+        .init(id: "rhine-falls", place: "Rhine Falls, Switzerland",
+              credit: "Schaffhauserland Tourismus · Rhine Falls Boat Tours · YouTube",
+              source: URL(string: "https://rhyfall-maendli.ch/en/travel-planning/livecam/")!,
+              feed: .youtube("h7RChRwe2mM")),
+        .init(id: "malaquite-beach", place: "Malaquite Beach, Padre Island, Texas, USA",
+              credit: "National Park Service · Refreshing beach image",
+              source: URL(string: "https://www.nps.gov/media/webcam/view.htm?id=81B467E2-1DD8-B71B-0B91DCA0B089397B")!,
+              feed: .snapshot(URL(string: "https://www.nps.gov/webcams-pais/camera.jpg")!))
     ]
 }
 
