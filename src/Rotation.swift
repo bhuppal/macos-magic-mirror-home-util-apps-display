@@ -82,8 +82,8 @@ func chooseAlbumID(
 }
 
 enum DisplayTiming {
-    static let calendarDefault = 5
-    static let albumDefault = 5
+    static let calendarDefault = 30
+    static let albumDefault = 30
     static let cameraDefault = 120
     static let slideRange = 5...3600
     static let cameraRange = 15...300

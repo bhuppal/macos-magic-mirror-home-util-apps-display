@@ -312,6 +312,10 @@ struct Display: View {
                                     value: $calendarSeconds, in: DisplayTiming.slideRange, step: 5)
                             Stepper("Each photo: \(albumSeconds) seconds",
                                     value: $albumSeconds, in: DisplayTiming.slideRange, step: 5)
+                            Button("Use 30-second defaults") {
+                                calendarSeconds = DisplayTiming.calendarDefault
+                                albumSeconds = DisplayTiming.albumDefault
+                            }
                             Text("Videos play to the end before the next slide.")
                                 .font(.callout)
                                 .foregroundStyle(.secondary)

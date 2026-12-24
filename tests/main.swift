@@ -66,8 +66,8 @@ assert(chooseAlbumID(savedID: "", albums: [("other", "MagicMirror Backup")]) == 
 assert(chooseAlbumID(savedID: "", albums: []) == nil)
 print("Default album and saved-choice checks passed")
 
-assert(DisplayTiming.calendarDefault == 5)
-assert(DisplayTiming.albumDefault == 5)
+assert(DisplayTiming.calendarDefault == 30)
+assert(DisplayTiming.albumDefault == 30)
 assert(DisplayTiming.cameraDefault == 120)
 assert(DisplayTiming.slide(0) == 5)
 assert(DisplayTiming.camera(800) == 300)
@@ -82,7 +82,7 @@ for second in 0...1800 {
 assert(!playingVideo.shouldContinue(
     positionSeconds: 1800, elapsed: .seconds(1800), ended: true, failed: false))
 
-// A short clip advances immediately on completion, even before five seconds.
+// A short clip advances immediately on completion, even before the photo interval.
 var shortVideo = VideoPlaybackWatchdog()
 assert(shortVideo.shouldContinue(
     positionSeconds: 1, elapsed: .seconds(1), ended: false, failed: false))
