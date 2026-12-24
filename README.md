@@ -39,6 +39,27 @@ builds and signs a local temporary app bundle, then opens it. It does not change
 the clone or publish anything. If you use an Xcode app target with App Sandbox
 enabled, enable Outgoing Connections for the optional camera feature.
 
+## Kids' Learning
+
+Learning boards are enabled by default. After five minutes of regular playback,
+the next slide boundary shows one large, colorful board for **five minutes**:
+
+- A–Z, all 26 uppercase letters visible at once.
+- 1–10, 11–20, 21–30, 31–40, 41–50, 51–60, 61–70, 71–80, 81–90, 91–100.
+
+The boards cycle in this order and repeat. The grid scales to the screen, with
+fewer columns on a narrow display. After each board, the calendar and shuffled
+album resume for another five minutes by default. Under **Settings → Kids'
+Learning**, turn the feature off, adjust the time between boards (1–60 minutes),
+or preview any board immediately. A playing video finishes before a learning
+board begins. A camera due at a slide boundary goes first; cameras never cut
+short a learning board. Escape or click exits full screen as usual.
+
+For a visual check, preview A–Z and 91–100 and confirm every character fits.
+Set the gap to one minute to test the first automatic learning board, wait
+five minutes for regular playback to resume, and check the next board appears
+in order. Test Escape while a board is displayed.
+
 ## World Cameras
 
 In **Settings → World Cameras**, turn on **Show public cameras**. The buttons underneath preview each

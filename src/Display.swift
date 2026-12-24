@@ -28,6 +28,10 @@ struct Display: View {
     @StateObject private var session = Session()
     @AppStorage("publicCamerasEnabled") private var publicCamerasEnabled = false
     @State private var cameraPreview: PublicCamera?
+    @AppStorage("learningSlidesEnabled") private var learningSlidesEnabled = true
+    @AppStorage("learningGapMinutes") private var learningGapMinutes = LearningSchedule.defaultGapMinutes
+    @State private var learningPreviewIndex = 0
+    @State private var showingLearningPreview = false
 
     var body: some View {
         Group {
@@ -45,7 +49,9 @@ struct Display: View {
                         .id(camera.id)
                     } else {
                         Group {
-                            if let player = library.player, session.showingVideo {
+                            if let slide = session.learningSlide {
+                                LearningSlideView(slide: slide)
+                            } else if let player = library.player, session.showingVideo {
                                 AlbumVideoSurface(player: player)
                                     .accessibilityLabel("Album video")
                             } else if let image = library.image {
@@ -72,6 +78,7 @@ struct Display: View {
                 .onDisappear {
                     library.clear()
                     session.showingVideo = false
+                    session.learningSlide = nil
                 }
                 .task { await cycle() }
             } else {
@@ -84,6 +91,7 @@ struct Display: View {
             session.running = false
             session.camera = nil
             session.showingVideo = false
+            session.learningSlide = nil
             library.clear()
         }
         .sheet(isPresented: $showingPreferences) { settingsSheet }
@@ -332,6 +340,26 @@ struct Display: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(8)
                     }
+                    GroupBox("Kids' Learning") {
+                        VStack(alignment: .leading, spacing: 9) {
+                            Toggle("Show alphabet and counting slides", isOn: $learningSlidesEnabled)
+                            if learningSlidesEnabled {
+                                Stepper("Time between learning slides: \(learningGapMinutes) minutes",
+                                        value: $learningGapMinutes, in: LearningSchedule.gapRange)
+                            }
+                            Text("A–Z, then 1–10 through 91–100. Each board stays on screen for 5 minutes. Full videos finish before a learning slide appears.")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                            Picker("Preview learning slide", selection: $learningPreviewIndex) {
+                                ForEach(LearningSlide.all.indices, id: \.self) { index in
+                                    Text(LearningSlide.all[index].title).tag(index)
+                                }
+                            }
+                            Button("Preview Learning Slide") { showingLearningPreview = true }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                    }
                     GroupBox("World Cameras") {
                         VStack(alignment: .leading, spacing: 9) {
                             Toggle("Show public cameras", isOn: $publicCamerasEnabled)
@@ -365,6 +393,19 @@ struct Display: View {
             }
             .frame(width: 680, height: 450)
         }
+        .sheet(isPresented: $showingLearningPreview) {
+            VStack(spacing: 0) {
+                LearningSlideView(slide: LearningSlide.all[learningPreviewIndex])
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                HStack {
+                    Spacer()
+                    Button("Done") { showingLearningPreview = false }
+                        .keyboardShortcut(.defaultAction)
+                }
+                .padding(12)
+            }
+            .frame(width: 820, height: 530)
+        }
     }
 
     private func start() {
@@ -385,6 +426,7 @@ struct Display: View {
         session.camera = nil
         session.running = false
         session.showingVideo = false
+        session.learningSlide = nil
         library.clear()
         if let window = NSApp.keyWindow, window.styleMask.contains(.fullScreen) {
             window.toggleFullScreen(nil)
@@ -397,11 +439,20 @@ struct Display: View {
         // Keep one album snapshot for a fair shuffle even if Photos is edited mid-session.
         let assets = library.mediaAssets()
         var cameras = CameraSchedule()
+        var learning = LearningSchedule(gapMinutes: learningGapMinutes)
         let clock = ContinuousClock()
         let startedAt = clock.now
         while !Task.isCancelled && session.running {
             if publicCamerasEnabled, let next = cameras.take(at: startedAt.duration(to: clock.now), count: PublicCamera.all.count) {
                 await showCamera(PublicCamera.all[next])
+            }
+            guard !Task.isCancelled, session.running else { return }
+            if learningSlidesEnabled, let slide = learning.take(at: startedAt.duration(to: clock.now)) {
+                await showLearning(slide)
+                guard !Task.isCancelled, session.running else { return }
+                if publicCamerasEnabled, let next = cameras.take(at: startedAt.duration(to: clock.now), count: PublicCamera.all.count) {
+                    await showCamera(PublicCamera.all[next])
+                }
             }
             guard !Task.isCancelled, session.running else { return }
             session.start = Date()
@@ -421,6 +472,14 @@ struct Display: View {
             }
             if publicCamerasEnabled, let next = cameras.take(at: startedAt.duration(to: clock.now), count: PublicCamera.all.count) {
                 await showCamera(PublicCamera.all[next])
+            }
+            guard !Task.isCancelled, session.running else { return }
+            if learningSlidesEnabled, let slide = learning.take(at: startedAt.duration(to: clock.now)) {
+                await showLearning(slide)
+                guard !Task.isCancelled, session.running else { return }
+                if publicCamerasEnabled, let next = cameras.take(at: startedAt.duration(to: clock.now), count: PublicCamera.all.count) {
+                    await showCamera(PublicCamera.all[next])
+                }
             }
             guard !Task.isCancelled, session.running else { return }
             rotation.advance(count: assets?.count ?? 0)
@@ -479,6 +538,15 @@ struct Display: View {
         }
     }
 
+    @MainActor private func showLearning(_ slide: LearningSlide) async {
+        library.clear()
+        session.showingVideo = false
+        session.learningSlide = slide
+        defer { session.learningSlide = nil }
+        do { try await Task.sleep(for: .seconds(LearningSchedule.durationSeconds)) }
+        catch { return }
+    }
+
     @MainActor private func showCamera(_ camera: PublicCamera) async {
         library.clear()
         session.cameraIsPlaying = false
@@ -505,6 +573,7 @@ struct Display: View {
 
 final class Session: ObservableObject {
     @Published var background: PhotoTheme?
+    @Published var learningSlide: LearningSlide?
     @Published var camera: PublicCamera?
     @Published var cameraIsPlaying = false
     @Published var showingVideo = false

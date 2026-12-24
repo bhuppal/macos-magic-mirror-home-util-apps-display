@@ -115,3 +115,50 @@ struct VideoPlaybackWatchdog {
         return elapsed - lastProgress < Self.stallLimit
     }
 }
+
+/// Eleven ordered learning cards: alphabet, then ten consecutive number groups.
+struct LearningSlide: Equatable {
+    let title: String
+    let symbols: [String]
+
+    static let all: [LearningSlide] = [
+        LearningSlide(title: "A – Z", symbols: "ABCDEFGHIJKLMNOPQRSTUVWXYZ".map(String.init))
+    ] + (0..<10).map { group in
+        let first = group * 10 + 1
+        return LearningSlide(
+            title: "\(first) – \(first + 9)",
+            symbols: (first...(first + 9)).map(String.init)
+        )
+    }
+
+    var isAlphabet: Bool { symbols.count == 26 }
+
+    func columns(landscape: Bool) -> Int {
+        isAlphabet ? (landscape ? 7 : 4) : (landscape ? 5 : 2)
+    }
+}
+
+/// Show one learning card, then allow a fresh gap for the regular display.
+/// A delayed slide never causes a backlog of consecutive learning cards.
+struct LearningSchedule {
+    static let durationSeconds = 5 * 60
+    static let defaultGapMinutes = 5
+    static let gapRange = 1...60
+    private var nextDue: Duration
+    private var cursor = 0
+    private let gap: Duration
+
+    init(gapMinutes: Int = LearningSchedule.defaultGapMinutes) {
+        let minutes = min(Self.gapRange.upperBound, max(Self.gapRange.lowerBound, gapMinutes))
+        gap = .seconds(minutes * 60)
+        nextDue = gap
+    }
+
+    mutating func take(at elapsed: Duration) -> LearningSlide? {
+        guard elapsed >= nextDue else { return nil }
+        let slide = LearningSlide.all[cursor]
+        cursor = (cursor + 1) % LearningSlide.all.count
+        nextDue = elapsed + .seconds(Self.durationSeconds) + gap
+        return slide
+    }
+}

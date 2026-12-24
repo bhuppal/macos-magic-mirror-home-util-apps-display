@@ -110,3 +110,28 @@ var failedVideo = VideoPlaybackWatchdog()
 assert(!failedVideo.shouldContinue(
     positionSeconds: 0, elapsed: .zero, ended: false, failed: true))
 print("Full video playback, completion, and stalled/failed video checks passed")
+
+// Learning cards cover every uppercase letter and the integers 1...100 once.
+let learningCards = LearningSlide.all
+assert(learningCards.count == 11)
+assert(learningCards[0].symbols == "ABCDEFGHIJKLMNOPQRSTUVWXYZ".map(String.init))
+assert(learningCards.dropFirst().allSatisfy { $0.symbols.count == 10 })
+assert(learningCards.dropFirst().flatMap { $0.symbols } == (1...100).map(String.init))
+assert(learningCards[0].columns(landscape: true) == 7)
+assert(learningCards[0].columns(landscape: false) == 4)
+assert(learningCards[10].columns(landscape: true) == 5)
+assert(learningCards[10].columns(landscape: false) == 2)
+assert(LearningSchedule.durationSeconds == 300)
+var learning = LearningSchedule()
+assert(learning.take(at: .seconds(299)) == nil)
+for index in 0..<22 {
+    let due = Duration.seconds(300 + index * 600)
+    assert(learning.take(at: due) == learningCards[index % 11])
+    assert(learning.take(at: due + .seconds(599)) == nil)
+}
+var delayedLearning = LearningSchedule(gapMinutes: 2)
+assert(delayedLearning.take(at: .seconds(119)) == nil)
+assert(delayedLearning.take(at: .seconds(1300)) == learningCards[0])
+assert(delayedLearning.take(at: .seconds(1719)) == nil)
+assert(delayedLearning.take(at: .seconds(1720)) == learningCards[1])
+print("Alphabet, counting groups, responsive columns, five-minute duration and wraparound checks passed")
