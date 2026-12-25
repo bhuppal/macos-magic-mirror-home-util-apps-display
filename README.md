@@ -6,6 +6,7 @@ A native SwiftUI app that transforms your Mac into a family calendar, photo and 
 
 | Feature | Default behavior |
 | --- | --- |
+| Automatic display schedule | Daily 6 AM–9 PM, adjustable; pauses content overnight |
 | Monthly calendar | 30 seconds; light appearance 7 AM–5 PM, dark otherwise |
 | Family photos | 30 seconds each; shuffled album, optional random kids' background themes |
 | Family videos | Play to the end; muted by default |
@@ -17,6 +18,7 @@ SwiftUI, PhotoKit, EventKit, AVFoundation, and WebKit run natively on macOS 14+.
 - [Quick start](#quick-start)
 - [Build and run in Xcode](#build-and-run)
 - [Tests](#test)
+- [Automatic daily display sleep and wake](#automatic-daily-display-sleep-and-wake)
 - [Kids' Learning](#kids-learning)
 - [World camera gallery — all 16 feeds](#world-cameras)
 - [Photos and videos](#photos-and-videos)
@@ -77,6 +79,51 @@ With Xcode selected, run `sh scripts/run-local.sh` in the clone. To get the late
 builds and signs a local temporary app bundle, then opens it. It does not change
 the clone or publish anything. If you use an Xcode app target with App Sandbox
 enabled, enable Outgoing Connections for the optional camera feature.
+
+## Automatic daily display sleep and wake
+
+In **Settings → Daily Display Schedule**, leave automatic sleep/wake enabled (default).
+The local-clock defaults are **6:00 AM wake and 9:00 PM sleep**, every day. Either
+hour and minute can be changed; the same wake and sleep time means always active.
+Select **Start Full Screen** once, then leave the app running on your dedicated,
+plugged-in Mac. The schedule is separate from calendar light/dark mode.
+
+- At the sleep time, the app cancels the slideshow, media audio and camera view,
+  switches to black, releases the display idle-sleep assertion, and requests actual
+  macOS display sleep using `pmset displaysleepnow`. The Mac itself stays awake on
+  a temporary idle-system-sleep assertion, so its clock can continue running.
+- At wake time the app requests display wake via `caffeinate -u -t 5`, holds the
+  display awake during active hours, and starts the slideshow anew with current
+  calendar events and a refreshed album snapshot. A video playing at the sleep
+  deadline is stopped; within display hours videos still play to completion.
+- The schedule uses current local wall-clock time, including DST and time zone
+  changes. Allow about a second for the application to notice a boundary. If you
+  deliberately wake the display overnight, it remains black until morning or
+  you press Escape/click to stop; the app does not fight manual activity.
+- **All connected displays** are affected by the sleep request, not just the
+  Magic Mirror window. Turn off the schedule if using another monitor for work.
+  Press Escape or click to exit and release temporary power assertions. The
+  setting does not create system-wide schedules, change energy preferences,
+  launch at login, or change screen-lock/security settings.
+- **Unattended wake requires the Mac and its logged-in session to remain awake.**
+  Keep a laptop lid open and connect AC power. Manual system sleep, a closed lid,
+  low battery, shutdown, restart, or an external screen's independent power
+  controls can prevent unattended operation. The app cannot unlock macOS;
+  when a password is required after display sleep, the lock screen may appear
+  instead of the slideshow. Do not weaken security on a shared/work Mac.
+  See [Apple's Lock Screen settings](https://support.apple.com/guide/mac-help/mh11784/mac).
+  If display sleep is denied, the app still stops content and shows black.
+
+**Quick on-Mac test:** set sleep time 2 minutes ahead and wake time 4 minutes
+ ahead, keep the other settings unchanged, start full screen and observe both
+ transitions without keyboard/mouse input. Then press Escape and restore the
+ 6 AM–9 PM defaults. The screen should power off in between; the slideshow
+ should restart when the display wakes if the session remains unlocked. If
+ it does not, inspect `pmset -g assertions` while the app runs, check whether
+ macOS locked the session, and check Console for `DailySchedule` messages.
+ Do not use `sudo pmset` or edit global schedules to test this feature.
+ The physical sleep/wake behavior has to be verified on the target Mac;
+ the automated tests cover the schedule calculation, not display hardware.
 
 ## Kids' Learning
 

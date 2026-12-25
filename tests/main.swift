@@ -135,3 +135,24 @@ assert(delayedLearning.take(at: .seconds(1300)) == learningCards[0])
 assert(delayedLearning.take(at: .seconds(1719)) == nil)
 assert(delayedLearning.take(at: .seconds(1720)) == learningCards[1])
 print("Alphabet, counting groups, responsive columns, five-minute duration and wraparound checks passed")
+
+// Daily display scheduling is independent of appearance and uses local wall-clock time.
+let daily = DailyDisplaySchedule()
+for (hour, minute, expected) in [
+    (0, 0, false), (5, 59, false), (6, 0, true), (20, 59, true), (21, 0, false), (23, 59, false),
+] {
+    for day in [date, calendar.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 12))!] {
+        let local = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day)!
+        assert(daily.isAwake(at: local, calendar: calendar) == expected)
+        assert(DailyDisplaySchedule(enabled: false).isAwake(at: local, calendar: calendar))
+    }
+}
+let evening = DailyDisplaySchedule(wakeMinute: 21 * 60, sleepMinute: 6 * 60)
+for (hour, expected) in [(0, true), (5, true), (6, false), (20, false), (21, true)] {
+    let local = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: date)!
+    assert(evening.isAwake(at: local, calendar: calendar) == expected)
+    assert(DailyDisplaySchedule(wakeMinute: 360, sleepMinute: 360).isAwake(at: local, calendar: calendar))
+}
+assert(DailyDisplaySchedule(wakeMinute: -1, sleepMinute: 1440).wakeMinute == 360)
+assert(DailyDisplaySchedule(wakeMinute: -1, sleepMinute: 1440).sleepMinute == 1260)
+print("Daily schedule boundaries, overnight windows, DST days, and disable checks passed")

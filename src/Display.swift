@@ -26,6 +26,25 @@ struct Display: View {
     @AppStorage("photoTheme") private var theme = PhotoTheme.space
     @AppStorage("albumVideosMuted") private var albumVideosMuted = true
     @StateObject private var session = Session()
+    @StateObject private var power = DisplayPower()
+    @AppStorage("dailyDisplayScheduleEnabled") private var dailyScheduleEnabled = true
+    @AppStorage("dailyDisplayWakeMinute") private var wakeMinute = DailyDisplaySchedule.defaultWake
+    @AppStorage("dailyDisplaySleepMinute") private var sleepMinute = DailyDisplaySchedule.defaultSleep
+
+    private var dailySchedule: DailyDisplaySchedule {
+        DailyDisplaySchedule(enabled: dailyScheduleEnabled, wakeMinute: wakeMinute, sleepMinute: sleepMinute)
+    }
+
+    private func timeBinding(_ value: Binding<Int>) -> Binding<Date> {
+        Binding(get: {
+            let minutes = min(1439, max(0, value.wrappedValue))
+            return Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60,
+                                         second: 0, of: Date()) ?? Date()
+        }, set: { date in
+            value.wrappedValue = Calendar.current.component(.hour, from: date) * 60
+                + Calendar.current.component(.minute, from: date)
+        })
+    }
     @AppStorage("publicCamerasEnabled") private var publicCamerasEnabled = false
     @State private var cameraPreview: PublicCamera?
     @AppStorage("learningSlidesEnabled") private var learningSlidesEnabled = true
@@ -34,8 +53,15 @@ struct Display: View {
     @State private var showingLearningPreview = false
 
     var body: some View {
-        Group {
-            if session.running {
+        // A stable outer container keeps the scheduler alive when slide content is removed.
+        ZStack {
+            if session.running && session.overnight {
+                // No media, WebKit, audio, or ongoing slide timer overnight.
+                Color.black.ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture { stop() }
+                    .onExitCommand { stop() }
+            } else if session.running {
                 ZStack {
                     Color.black.ignoresSafeArea()
                     if let camera = session.camera {
@@ -85,15 +111,16 @@ struct Display: View {
                 setup
             }
         }
+        .task(id: session.running) {
+            guard session.running else { return }
+            await monitorDailySchedule()
+        }
         .onReceive(
             NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)
         ) { _ in
-            session.running = false
-            session.camera = nil
-            session.showingVideo = false
-            session.learningSlide = nil
-            library.clear()
+            finishSession()
         }
+        .onDisappear { finishSession() }
         .sheet(isPresented: $showingPreferences) { settingsSheet }
     }
 
@@ -108,6 +135,12 @@ struct Display: View {
                 HStack(alignment: .top, spacing: 18) {
                     VStack(alignment: .leading, spacing: 14) {
                         previewCard
+                        if let warning = power.warning {
+                            Label(warning, systemImage: "exclamationmark.triangle")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         if !library.status.isEmpty {
                             Label(library.status, systemImage: "info.circle")
                                 .font(.callout)
@@ -314,6 +347,27 @@ struct Display: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    GroupBox("Daily Display Schedule") {
+                        VStack(alignment: .leading, spacing: 9) {
+                            Toggle("Automatically sleep and wake the display", isOn: $dailyScheduleEnabled)
+                            if dailyScheduleEnabled {
+                                DatePicker("Wake display", selection: timeBinding($wakeMinute), displayedComponents: .hourAndMinute)
+                                DatePicker("Sleep display", selection: timeBinding($sleepMinute), displayedComponents: .hourAndMinute)
+                                Button("Use 6 AM–9 PM defaults") {
+                                    wakeMinute = DailyDisplaySchedule.defaultWake
+                                    sleepMinute = DailyDisplaySchedule.defaultSleep
+                                }
+                                if wakeMinute == sleepMinute {
+                                    Text("Matching times mean the display stays active all day.")
+                                        .font(.callout).foregroundStyle(.secondary)
+                                }
+                            }
+                            Text("Only while full screen is running. All connected screens sleep; the Mac stays awake to resume. macOS lock settings still apply. Keep the Mac plugged in and its lid open.")
+                                .font(.callout).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                    }
                     GroupBox("Photos and videos") {
                         VStack(alignment: .leading, spacing: 12) {
                             Stepper("Calendar: \(calendarSeconds) seconds",
@@ -416,25 +470,57 @@ struct Display: View {
         UserDefaults.standard.set(Array(library.selected), forKey: "calendars")
         UserDefaults.standard.set(library.album, forKey: "album")
         library.status = ""
+        session.overnight = !dailySchedule.isAwake(at: Date())
         session.running = true
         if let window = NSApp.keyWindow, !window.styleMask.contains(.fullScreen) {
             window.toggleFullScreen(nil)
         }
     }
 
-    private func stop() {
-        session.camera = nil
+    private func finishSession() {
         session.running = false
+        session.overnight = false
+        clearPlayback()
+        power.stop()
+    }
+
+    private func clearPlayback() {
+        session.camera = nil
+        session.cameraIsPlaying = false
         session.showingVideo = false
         session.learningSlide = nil
         library.clear()
+    }
+
+    private func stop() {
+        finishSession()
         if let window = NSApp.keyWindow, window.styleMask.contains(.fullScreen) {
             window.toggleFullScreen(nil)
         }
     }
 
+    @MainActor private func monitorDailySchedule() async {
+        // Reevaluate real local time instead of sleeping for a fixed number of hours.
+        // This handles DST, timezone changes and returning from manual system sleep.
+        // Give the initial fullscreen transition time to settle before blanking.
+        if session.overnight {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        }
+        while !Task.isCancelled && session.running {
+            let shouldSleep = !dailySchedule.isAwake(at: Date())
+            if shouldSleep != session.overnight {
+                session.overnight = shouldSleep
+                if shouldSleep { clearPlayback() }
+            }
+            power.apply(isAwake: !shouldSleep)
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        }
+    }
+
     @MainActor private func cycle() async {
         session.page = 0
+        session.start = Date()
+        session.events = library.events(at: session.start)
         var rotation = Rotation()
         // Keep one album snapshot for a fair shuffle even if Photos is edited mid-session.
         let assets = library.mediaAssets()
@@ -442,26 +528,26 @@ struct Display: View {
         var learning = LearningSchedule(gapMinutes: learningGapMinutes)
         let clock = ContinuousClock()
         let startedAt = clock.now
-        while !Task.isCancelled && session.running {
+        while !Task.isCancelled && session.running && !session.overnight {
             if publicCamerasEnabled, let next = cameras.take(at: startedAt.duration(to: clock.now), count: PublicCamera.all.count) {
                 await showCamera(PublicCamera.all[next])
             }
-            guard !Task.isCancelled, session.running else { return }
+            guard !Task.isCancelled, session.running, !session.overnight else { return }
             if learningSlidesEnabled, let slide = learning.take(at: startedAt.duration(to: clock.now)) {
                 await showLearning(slide)
-                guard !Task.isCancelled, session.running else { return }
+                guard !Task.isCancelled, session.running, !session.overnight else { return }
                 if publicCamerasEnabled, let next = cameras.take(at: startedAt.duration(to: clock.now), count: PublicCamera.all.count) {
                     await showCamera(PublicCamera.all[next])
                 }
             }
-            guard !Task.isCancelled, session.running else { return }
+            guard !Task.isCancelled, session.running, !session.overnight else { return }
             session.start = Date()
             session.events = library.events(at: session.start)
             library.clear()
             let displaySeconds = DisplayTiming.slide(calendarSeconds)
             for tick in 1...displaySeconds {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                guard !Task.isCancelled, session.running else { return }
+                guard !Task.isCancelled, session.running, !session.overnight else { return }
                 if !Calendar.current.isDateInToday(session.start) {
                     session.start = Date()
                     session.events = library.events(at: session.start)
@@ -473,15 +559,15 @@ struct Display: View {
             if publicCamerasEnabled, let next = cameras.take(at: startedAt.duration(to: clock.now), count: PublicCamera.all.count) {
                 await showCamera(PublicCamera.all[next])
             }
-            guard !Task.isCancelled, session.running else { return }
+            guard !Task.isCancelled, session.running, !session.overnight else { return }
             if learningSlidesEnabled, let slide = learning.take(at: startedAt.duration(to: clock.now)) {
                 await showLearning(slide)
-                guard !Task.isCancelled, session.running else { return }
+                guard !Task.isCancelled, session.running, !session.overnight else { return }
                 if publicCamerasEnabled, let next = cameras.take(at: startedAt.duration(to: clock.now), count: PublicCamera.all.count) {
                     await showCamera(PublicCamera.all[next])
                 }
             }
-            guard !Task.isCancelled, session.running else { return }
+            guard !Task.isCancelled, session.running, !session.overnight else { return }
             rotation.advance(count: assets?.count ?? 0)
             if let index = rotation.photoIndex, let assets {
                 let asset = assets.object(at: index)
@@ -506,7 +592,7 @@ struct Display: View {
         }
         let clock = ContinuousClock()
         let loadDeadline = clock.now.advanced(by: .seconds(8))
-        while !Task.isCancelled, session.running, library.isCurrentMedia(token), clock.now < loadDeadline {
+        while !Task.isCancelled, session.running, !session.overnight, library.isCurrentMedia(token), clock.now < loadDeadline {
             if let player = library.player {
                 guard let item = player.currentItem, item.status != .failed, !library.videoFailed else { return }
                 if item.status == .readyToPlay {
@@ -516,7 +602,7 @@ struct Display: View {
                     var watchdog = VideoPlaybackWatchdog()
                     // A video is never timed like a photo. Wait for AVPlayer's
                     // end notification; only skip failures or prolonged stalls.
-                    while !Task.isCancelled, session.running, library.isCurrentMedia(token),
+                    while !Task.isCancelled, session.running, !session.overnight, library.isCurrentMedia(token),
                           watchdog.shouldContinue(
                             positionSeconds: CMTimeGetSeconds(player.currentTime()),
                             elapsed: playbackStart.duration(to: clock.now),
@@ -578,6 +664,7 @@ final class Session: ObservableObject {
     @Published var cameraIsPlaying = false
     @Published var showingVideo = false
     @Published var running = false
+    @Published var overnight = false
     @Published var busy = false
     @Published var events: [EKEvent] = []
     @Published var start = Date()

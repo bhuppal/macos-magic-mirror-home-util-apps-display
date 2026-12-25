@@ -162,3 +162,28 @@ struct LearningSchedule {
         return slide
     }
 }
+
+/// Daily display hours use the Mac's current local wall clock, not a 24-hour timer.
+/// The end is exclusive; a window can cross midnight. Equal times mean all day.
+struct DailyDisplaySchedule {
+    static let defaultWake = 6 * 60
+    static let defaultSleep = 21 * 60
+    let wakeMinute: Int
+    let sleepMinute: Int
+    let enabled: Bool
+
+    init(enabled: Bool = true, wakeMinute: Int = DailyDisplaySchedule.defaultWake, sleepMinute: Int = DailyDisplaySchedule.defaultSleep) {
+        self.enabled = enabled
+        self.wakeMinute = (0..<1440).contains(wakeMinute) ? wakeMinute : Self.defaultWake
+        self.sleepMinute = (0..<1440).contains(sleepMinute) ? sleepMinute : Self.defaultSleep
+    }
+
+    func isAwake(at date: Date, calendar: Calendar = .autoupdatingCurrent) -> Bool {
+        guard enabled, wakeMinute != sleepMinute else { return true }
+        let minute = calendar.component(.hour, from: date) * 60 + calendar.component(.minute, from: date)
+        if wakeMinute < sleepMinute {
+            return wakeMinute <= minute && minute < sleepMinute
+        }
+        return minute >= wakeMinute || minute < sleepMinute
+    }
+}
